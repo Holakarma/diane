@@ -7,7 +7,7 @@
 		"src/**/tests/*.test.ts",
 		"scripts/*.mjs"
 	],
-	"project": ["src/**/*.ts", "scripts/*.mjs"],
+	"project": ["src/**/*.ts", "scripts/*.mjs", "prisma/**/*.prisma"],
 	"ignoreExportsUsedInFile": true,
 	"ignoreDependencies": [
 		// Indirect runtime / type peer dependencies used by @prisma/adapter-pg and NestJS Express
