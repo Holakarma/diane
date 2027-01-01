@@ -15,14 +15,21 @@ export class RemindersCommand {
 		const args = getCommandArgs(ctx.message.text);
 		const subcommand = args[0]?.trim().toLowerCase();
 
-		if (subcommand && REMINDER_RETRY_SUBCOMMANDS.has(subcommand)) {
-			const requeued = await this.reminderFacade.retryFailed(user.id);
-			if (requeued === 0) {
-				await ctx.reply("📭 Неудачных напоминаний для повторной отправки нет.");
+		if (args.length > 0) {
+			if (args.length === 1 && subcommand && REMINDER_RETRY_SUBCOMMANDS.has(subcommand)) {
+				const requeued = await this.reminderFacade.retryFailed(user.id);
+				if (requeued === 0) {
+					await ctx.reply("📭 Неудачных напоминаний для повторной отправки нет.");
+					return;
+				}
+				await ctx.reply(
+					`🔄 Поставлено на повторную отправку: ${requeued}. Они придут в ближайшие 30 секунд.`,
+				);
 				return;
 			}
+
 			await ctx.reply(
-				`🔄 Поставлено на повторную отправку: ${requeued}. Они придут в ближайшие 30 секунд.`,
+				"❌ Неверные аргументы.\n\nФормат: /reminders [retry]\n• /reminders — показать активные и неудачные напоминания\n• /reminders retry — повторить отправку неудачных напоминаний",
 			);
 			return;
 		}

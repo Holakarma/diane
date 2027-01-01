@@ -22,7 +22,7 @@ export class GeminiProxyCommand {
 		if (args.length === 0) {
 			if (!config) {
 				await ctx.reply(
-					"Сначала привяжите Gemini API ключ: /gemini_connect <api_key>\n\nПосле этого вы сможете задать и включить прокси:\n/gemini_proxy https://gemini-proxy.example.workers.dev\n/gemini_proxy on",
+					"⚠️ Сначала подключите Gemini API:\n/gemini_connect <api_key> [proxy_url]\n\nПосле этого вы сможете задать и включить прокси:\n/gemini_proxy https://gemini-proxy.example.workers.dev\n/gemini_proxy on",
 				);
 				return;
 			}
@@ -30,13 +30,22 @@ export class GeminiProxyCommand {
 			const statusLabel = config.proxyEnabled ? "✅ Включён" : "⏸ Выключен";
 			const currentProxy = config.proxyUrl ?? "не задан";
 			await ctx.reply(
-				`🌐 Прокси для Gemini:\n• Статус: ${statusLabel}\n• Адрес: ${currentProxy}\n\nКоманды:\n/gemini_proxy https://gemini-proxy.example.workers.dev — задать адрес\n/gemini_proxy on — включить прокси\n/gemini_proxy off — выключить прокси\n/gemini_proxy clear — удалить адрес`,
+				`🌐 Прокси для Gemini:\n• Статус: ${statusLabel}\n• Адрес: ${currentProxy}\n\nФормат: /gemini_proxy [url|on|off|clear]\n• /gemini_proxy https://gemini-proxy.example.workers.dev — задать адрес\n• /gemini_proxy on — включить прокси\n• /gemini_proxy off — выключить прокси\n• /gemini_proxy clear — удалить адрес`,
+			);
+			return;
+		}
+
+		if (args.length > 1) {
+			await ctx.reply(
+				"❌ Неверное количество аргументов.\nФормат: /gemini_proxy [url|on|off|clear]",
 			);
 			return;
 		}
 
 		if (!config) {
-			await ctx.reply("Сначала привяжите Gemini API ключ: /gemini_connect <api_key>");
+			await ctx.reply(
+				"⚠️ Сначала подключите Gemini API:\n/gemini_connect <api_key> [proxy_url]",
+			);
 			return;
 		}
 

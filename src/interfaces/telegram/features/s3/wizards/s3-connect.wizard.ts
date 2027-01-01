@@ -164,7 +164,7 @@ export class S3ConnectWizard {
 			});
 
 			await ctx.reply(
-				`✅ S3 хранилище успешно подключено и сохранено!\n\n• Endpoint: ${saved.endpoint}\n• Region: ${saved.region}\n• Bucket: ${saved.bucket}\n\nИспользуйте /file_list для вывода 10 объектов из бакета.`,
+				`✅ S3 хранилище успешно подключено и сохранено!\n\n• Endpoint: ${saved.endpoint}\n• Region: ${saved.region}\n• Bucket: ${saved.bucket}\n\nИспользуйте /file_list [prefix] для просмотра до 10 объектов из бакета.`,
 			);
 		} catch (error) {
 			const reason = error instanceof Error ? error.message : "неизвестная ошибка.";

@@ -15,7 +15,14 @@ export class TimezoneCommand {
 
 		if (args.length === 0) {
 			await ctx.reply(
-				`🕒 Текущий часовой пояс: ${currentTimezone}\n\nЧтобы изменить, укажите IANA-название:\n/timezone Europe/Moscow\n/timezone Asia/Yekaterinburg\n/timezone Asia/Almaty`,
+				`🕒 Текущий часовой пояс: ${currentTimezone}\n\nФормат: /timezone [IANA]\nПримеры:\n/timezone Europe/Moscow\n/timezone Asia/Yekaterinburg\n/timezone Asia/Almaty`,
+			);
+			return;
+		}
+
+		if (args.length > 1) {
+			await ctx.reply(
+				"❌ Ожидается один аргумент — IANA-название часового пояса.\nФормат: /timezone <IANA>\nНапример: /timezone Europe/Moscow",
 			);
 			return;
 		}
@@ -23,7 +30,7 @@ export class TimezoneCommand {
 		const candidate = args[0].trim();
 		if (!isValidTimeZone(candidate)) {
 			await ctx.reply(
-				`❌ Неизвестный часовой пояс "${candidate}".\nИспользуйте формат IANA, например: Europe/Moscow, Asia/Yekaterinburg, UTC.`,
+				`❌ Неизвестный часовой пояс «${candidate}».\nИспользуйте формат IANA, например: Europe/Moscow, Asia/Yekaterinburg, UTC.`,
 			);
 			return;
 		}

@@ -96,4 +96,17 @@ describe("RemindersCommand", () => {
 		await command.handle(second.ctx, testUser);
 		assert.match(second.replies[0], /Неудачных напоминаний для повторной отправки нет/);
 	});
+
+	it("replies with usage hint on unknown or extra arguments", async () => {
+		const facade = {} as unknown as ReminderFacade;
+		const command = new RemindersCommand(facade);
+
+		const unknownArg = createCtx("/reminders foo");
+		await command.handle(unknownArg.ctx, testUser);
+		assert.match(unknownArg.replies[0], /Формат: \/reminders \[retry\]/);
+
+		const extraArg = createCtx("/reminders retry extra");
+		await command.handle(extraArg.ctx, testUser);
+		assert.match(extraArg.replies[0], /Формат: \/reminders \[retry\]/);
+	});
 });

@@ -15,8 +15,10 @@ export class GeminiConnectCommand {
 		@CurrentUser() user: UserEntity,
 	): Promise<void> {
 		const args = getCommandArgs(ctx.message.text);
-		if (!args.length) {
-			await ctx.reply("/gemini_connect <api_key> [proxy_url]");
+		if (args.length === 0 || args.length > 2) {
+			await ctx.reply(
+				"Укажите API-ключ Gemini (и опционально адрес прокси):\n/gemini_connect <api_key> [proxy_url]\n\nПримеры:\n/gemini_connect AIza...\n/gemini_connect AIza... https://gemini-proxy.example.workers.dev",
+			);
 			return;
 		}
 
@@ -27,7 +29,7 @@ export class GeminiConnectCommand {
 			const normalizedProxyUrl = normalizeHttpBaseUrl(args[1]);
 			if (!normalizedProxyUrl) {
 				await ctx.reply(
-					"❌ Некорректный URL прокси.\nИспользуйте формат:\n/gemini_connect <api_key> https://gemini-proxy.example.workers.dev",
+					"❌ Некорректный URL прокси.\nФормат: /gemini_connect <api_key> [proxy_url]\nПример: /gemini_connect AIza... https://gemini-proxy.example.workers.dev",
 				);
 				return;
 			}
@@ -38,13 +40,15 @@ export class GeminiConnectCommand {
 			const config = await this.geminiFacade.connect(user.id, apiKey, proxyUrl);
 			const proxyNote = proxyUrl
 				? config.proxyEnabled
-					? `\nАдрес прокси сохранён: ${proxyUrl} (прокси включён)`
-					: `\nАдрес прокси сохранён: ${proxyUrl}\nЧтобы включить проксирование: /gemini_proxy on`
+					? `\n• Адрес прокси сохранён: ${proxyUrl} (прокси включён)`
+					: `\n• Адрес прокси сохранён: ${proxyUrl}\nЧтобы включить проксирование: /gemini_proxy on`
 				: "";
-			await ctx.reply(`gemini приклеен${proxyNote}`);
+			await ctx.reply(
+				`✅ Gemini API ключ сохранён!${proxyNote}\n\nТеперь вы можете задавать вопросы через /ask <вопрос> или просто писать в чат для работы с напоминаниями.`,
+			);
 		} catch (error) {
 			const reason = error instanceof Error ? error.message : "неизвестная ошибка.";
-			await ctx.reply(`ошибка приклеивания gemini\n\n${reason}`);
+			await ctx.reply(`❌ Не удалось сохранить настройки Gemini:\n\n${reason}`);
 		}
 	}
 }

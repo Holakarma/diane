@@ -36,7 +36,7 @@ export class ProcessReminderMessageUseCase {
 		if (!response) {
 			return {
 				hasApiKey: false,
-				text: "Сначала привяжите Gemini API ключ: /gemini_connect <api_key>",
+				text: "⚠️ Сначала подключите Gemini API:\n/gemini_connect <api_key> [proxy_url]",
 			};
 		}
 

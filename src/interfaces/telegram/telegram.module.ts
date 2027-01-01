@@ -7,6 +7,7 @@ import { TelegramReminderModule } from "./features/reminder";
 import { TelegramS3Module } from "./features/s3";
 import { TelegramUserModule } from "./features/user";
 import { TelegramSharedModule } from "./shared";
+import { TelegramCommandsRegistrar } from "./telegram-commands.registrar";
 
 @Module({
 	imports: [
@@ -25,5 +26,6 @@ import { TelegramSharedModule } from "./shared";
 		// Регистрируется последним, так как содержит универсальный @On("text") обработчик.
 		TelegramReminderModule,
 	],
+	providers: [TelegramCommandsRegistrar],
 })
 export class TelegramModule {}

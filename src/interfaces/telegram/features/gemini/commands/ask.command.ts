@@ -25,20 +25,22 @@ export class AskCommand {
 		const config = await this.geminiFacade.findByUserId(user.id);
 
 		if (!config) {
-			await ctx.reply("Сначала привяжи gemini: /gemini_connect *api key*");
+			await ctx.reply(
+				"⚠️ Сначала подключите Gemini API:\n/gemini_connect <api_key> [proxy_url]",
+			);
 			return;
 		}
 
 		const question = getCommandArgs(ctx.message.text).join(" ");
 
 		if (!question) {
-			await ctx.reply("/ask *вопрос*");
+			await ctx.reply("Укажите вопрос:\n/ask <вопрос>");
 			return;
 		}
 
 		try {
 			const reply = await this.geminiFacade.ask(user.id, question);
-			await ctx.reply(reply || "Ошибка");
+			await ctx.reply(reply || "❌ Gemini вернул пустой ответ.");
 		} catch (error) {
 			const reason = error instanceof Error ? error.message : String(error);
 			this.logger.error(`Failed to answer /ask for user ${user.id}: ${reason}`);

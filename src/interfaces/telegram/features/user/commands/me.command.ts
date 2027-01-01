@@ -3,6 +3,7 @@ import { Context } from "telegraf";
 import { GeminiFacade } from "@/modules/gemini";
 import { S3Facade } from "@/modules/s3";
 import { UserEntity } from "@/modules/user";
+import { normalizeTimeZone } from "@/shared";
 import { Auth, CurrentUser } from "../../../shared";
 
 @Update()
@@ -26,11 +27,13 @@ export class MeCommand {
 
 		const geminiProxyStatus = geminiConfig?.proxyEnabled ? "✅ Включён" : "⏸ Выключен";
 		const geminiStatus = geminiConfig
-			? `✅ Подключено\n• Прокси: ${geminiProxyStatus}\n• Адрес прокси: ${geminiConfig.proxyUrl ?? "не задан (/gemini_proxy)"}`
-			: "❌ Не подключено (используйте /gemini_connect)";
+			? `✅ Подключено\n• Прокси: ${geminiProxyStatus}\n• Адрес прокси: ${geminiConfig.proxyUrl ?? "не задан (настройка: /gemini_proxy <url>)"}`
+			: "❌ Не подключено (используйте /gemini_connect <api_key> [proxy_url])";
+
+		const timezone = normalizeTimeZone(user.timezone);
 
 		await ctx.reply(
-			`👤 Профиль:\n\nID: ${user.id}\nUsername: ${user.username}\nЧасовой пояс: ${user.timezone}\nДата регистрации: ${user.createdAt.toLocaleDateString("ru-RU")}\n\nS3 хранилище: ${s3Status}\n\nGemini API: ${geminiStatus}`,
+			`👤 Профиль:\n\nID: ${user.id}\nUsername: ${user.username}\nЧасовой пояс: ${timezone}\nДата регистрации: ${user.createdAt.toLocaleDateString("ru-RU")}\n\nS3 хранилище: ${s3Status}\n\nGemini API: ${geminiStatus}`,
 		);
 	}
 }

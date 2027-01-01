@@ -18,11 +18,22 @@ export class FileListCommand {
 			return;
 		}
 
-		const [prefix] = getCommandArgs(ctx.message?.text ?? "");
+		const args = getCommandArgs(ctx.message?.text ?? "");
+		if (args.length > 1) {
+			await ctx.reply(
+				"❌ Неверное количество аргументов.\nФормат: /file_list [prefix]\nПример: /file_list backups/",
+			);
+			return;
+		}
+
+		const [prefix] = args;
 		try {
 			const result = await this.s3Facade.listObjects(config, { prefix });
 			if (result.objects.length === 0) {
-				await ctx.reply(`📂 В бакете «${result.bucket}» объекты не найдены.`);
+				const emptyMessage = prefix
+					? `📂 В бакете «${result.bucket}» объекты с префиксом «${prefix}» не найдены.`
+					: `📂 В бакете «${result.bucket}» объекты не найдены.`;
+				await ctx.reply(emptyMessage);
 				return;
 			}
 
