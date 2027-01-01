@@ -1,0 +1,60 @@
+name: Deploy to VPS
+
+on:
+    push:
+        branches: [main]
+
+jobs:
+    verify:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: npm
+            - run: npm ci
+            - run: DATABASE_URL="postgresql://dummy:dummy@localhost:5432/dummy" npx prisma generate
+            - run: npm run lint
+            - run: npm run build
+            - run: npm test
+
+    deploy:
+        needs: verify
+        runs-on: ubuntu-latest
+        steps:
+            - name: Deploy via SSH
+              uses: appleboy/ssh-action@v1.2.2
+              env:
+                  TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+                  POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+                  POSTGRES_USER: ${{ vars.POSTGRES_USER }}
+                  POSTGRES_DB: ${{ vars.POSTGRES_DB }}
+                  PORT: ${{ vars.PORT }}
+              with:
+                  host: ${{ secrets.VPS_HOST }}
+                  username: ${{ secrets.VPS_USER }}
+                  key: ${{ secrets.VPS_SSH_KEY }}
+                  envs: TELEGRAM_BOT_TOKEN,POSTGRES_PASSWORD,POSTGRES_USER,POSTGRES_DB,PORT
+                  script: |
+                      set -e
+                      if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$POSTGRES_PASSWORD" ]; then
+                          echo "Missing required secrets: TELEGRAM_BOT_TOKEN or POSTGRES_PASSWORD" >&2
+                          exit 1
+                      fi
+
+                      cd ~/diane
+                      git pull origin main
+
+                      umask 077
+                      {
+                          printf 'TELEGRAM_BOT_TOKEN=%s\n' "$TELEGRAM_BOT_TOKEN"
+                          printf 'POSTGRES_USER=%s\n' "${POSTGRES_USER:-postgres}"
+                          printf 'POSTGRES_PASSWORD=%s\n' "$POSTGRES_PASSWORD"
+                          printf 'POSTGRES_DB=%s\n' "${POSTGRES_DB:-diane}"
+                          printf 'PORT=%s\n' "${PORT:-3000}"
+                      } > .env.tmp
+                      mv .env.tmp .env
+
+                      docker compose up -d --build
+                      docker image prune -f
