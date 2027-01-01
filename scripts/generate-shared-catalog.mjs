@@ -1,0 +1,245 @@
+import fs from "node:fs";
+import path from "node:path";
+import ts from "typescript";
+
+const ROOT = process.cwd();
+const SRC_DIR = path.join(ROOT, "src");
+const OUTPUT_PATH = path.join(ROOT, "docs/SHARED_CATALOG.md");
+const IS_CHECK_MODE = process.argv.includes("--check");
+
+const toPosix = (filePath) => filePath.split(path.sep).join("/");
+const normalizeEol = (text) => text.replace(/\r\n/g, "\n");
+
+const collectFiles = (dirPath, predicate) => {
+	if (!fs.existsSync(dirPath)) {
+		return [];
+	}
+	const result = [];
+	const walk = (current) => {
+		const entries = fs
+			.readdirSync(current, { withFileTypes: true })
+			.sort((a, b) => a.name.localeCompare(b.name));
+		for (const entry of entries) {
+			const full = path.join(current, entry.name);
+			if (entry.isDirectory()) {
+				if (entry.name === "tests") {
+					continue;
+				}
+				walk(full);
+			} else if (entry.isFile() && predicate(full, entry.name)) {
+				result.push(full);
+			}
+		}
+	};
+	walk(dirPath);
+	return result;
+};
+
+const hasExportModifier = (node) =>
+	Boolean(node.modifiers?.some((mod) => mod.kind === ts.SyntaxKind.ExportKeyword));
+
+const formatParams = (params, sourceFile) =>
+	params.map((p) => p.getText(sourceFile).replace(/\s+/g, " ").trim()).join(", ");
+
+const formatType = (typeNode, sourceFile) =>
+	typeNode ? `: ${typeNode.getText(sourceFile).replace(/\s+/g, " ").trim()}` : "";
+
+const formatCodeCell = (code) => {
+	const escapedPipes = code.replace(/\|/g, "\\|");
+	return escapedPipes.includes("`") ? `\`\` ${escapedPipes} \`\`` : `\`${escapedPipes}\``;
+};
+
+const extractExportsFromFile = (filePath) => {
+	const content = fs.readFileSync(filePath, "utf8");
+	const sourceFile = ts.createSourceFile(filePath, content, ts.ScriptTarget.Latest, true);
+	const symbols = [];
+
+	for (const stmt of sourceFile.statements) {
+		if (!hasExportModifier(stmt)) {
+			continue;
+		}
+
+		if (ts.isVariableStatement(stmt)) {
+			for (const decl of stmt.declarationList.declarations) {
+				if (!ts.isIdentifier(decl.name)) {
+					continue;
+				}
+				const name = decl.name.text;
+				if (decl.initializer && ts.isArrowFunction(decl.initializer)) {
+					const fn = decl.initializer;
+					const params = formatParams(fn.parameters, sourceFile);
+					const ret = formatType(fn.type, sourceFile);
+					symbols.push(formatCodeCell(`${name}(${params})${ret}`));
+				} else {
+					const typeText = formatType(decl.type, sourceFile);
+					symbols.push(formatCodeCell(`${name}${typeText}`));
+				}
+			}
+		} else if (ts.isFunctionDeclaration(stmt) && stmt.name) {
+			const params = formatParams(stmt.parameters, sourceFile);
+			const ret = formatType(stmt.type, sourceFile);
+			symbols.push(formatCodeCell(`${stmt.name.text}(${params})${ret}`));
+		} else if (ts.isClassDeclaration(stmt) && stmt.name) {
+			const isAbstract = stmt.modifiers?.some(
+				(mod) => mod.kind === ts.SyntaxKind.AbstractKeyword,
+			);
+			const kind = isAbstract ? "abstract class" : "class";
+			symbols.push(formatCodeCell(`${kind} ${stmt.name.text}`));
+		} else if (ts.isInterfaceDeclaration(stmt)) {
+			symbols.push(formatCodeCell(`interface ${stmt.name.text}`));
+		} else if (ts.isTypeAliasDeclaration(stmt)) {
+			symbols.push(formatCodeCell(`type ${stmt.name.text}`));
+		} else if (ts.isEnumDeclaration(stmt)) {
+			symbols.push(formatCodeCell(`enum ${stmt.name.text}`));
+		}
+	}
+
+	return symbols;
+};
+
+const extractFacadeInfo = (filePath) => {
+	const content = fs.readFileSync(filePath, "utf8");
+	const sourceFile = ts.createSourceFile(filePath, content, ts.ScriptTarget.Latest, true);
+	const facades = [];
+
+	for (const stmt of sourceFile.statements) {
+		if (!ts.isClassDeclaration(stmt) || !stmt.name || !hasExportModifier(stmt)) {
+			continue;
+		}
+		const methods = [];
+		for (const member of stmt.members) {
+			if (!ts.isMethodDeclaration(member) || !ts.isIdentifier(member.name)) {
+				continue;
+			}
+			const isPrivateOrProtected = member.modifiers?.some(
+				(mod) =>
+					mod.kind === ts.SyntaxKind.PrivateKeyword ||
+					mod.kind === ts.SyntaxKind.ProtectedKeyword,
+			);
+			if (isPrivateOrProtected) {
+				continue;
+			}
+			const params = formatParams(member.parameters, sourceFile);
+			const ret = formatType(member.type, sourceFile);
+			methods.push(`\`${member.name.text}(${params})${ret}\``);
+		}
+		facades.push({ name: stmt.name.text, methods });
+	}
+
+	return facades;
+};
+
+const buildTableSection = (title, importHint, files) => {
+	const lines = [`## ${title}`, "", `Import via \`${importHint}\`.`, ""];
+	if (files.length === 0) {
+		lines.push("_None._", "");
+		return lines;
+	}
+
+	lines.push("| File | Exports |", "| :--- | :--- |");
+	for (const filePath of files) {
+		const rel = toPosix(path.relative(ROOT, filePath));
+		const exportsList = extractExportsFromFile(filePath);
+		if (exportsList.length === 0) {
+			continue;
+		}
+		lines.push(`| \`${rel}\` | ${exportsList.join("<br>")} |`);
+	}
+	lines.push("");
+	return lines;
+};
+
+const generateCatalog = () => {
+	const lines = [
+		"# Shared & Reusable Capabilities Catalog",
+		"",
+		"<!-- Auto-generated by scripts/generate-shared-catalog.mjs. Do not edit manually. -->",
+		"<!-- Run `npm run catalog:generate` after changing shared exports or module facades. -->",
+		"",
+		"Consult this catalog **before** creating a new utility, helper, port, or service method.",
+		"Also check Node.js 22 built-ins (`fetch`, `node:crypto`, `node:timers/promises`, `URL`, `Intl`, `AbortSignal.timeout`) first.",
+		"",
+	];
+
+	const sharedFiles = collectFiles(
+		path.join(SRC_DIR, "shared"),
+		(_full, name) => name.endsWith(".ts") && name !== "index.ts",
+	);
+	lines.push(...buildTableSection("1. Shared Kernel (`src/shared/`)", "@/shared", sharedFiles));
+
+	const telegramSharedFiles = collectFiles(
+		path.join(SRC_DIR, "interfaces/telegram/shared"),
+		(_full, name) =>
+			name.endsWith(".ts") && name !== "index.ts" && name !== "telegram-shared.module.ts",
+	);
+	lines.push(
+		...buildTableSection(
+			"2. Telegram Shared (`src/interfaces/telegram/shared/`)",
+			"relative ../shared barrel inside src/interfaces/telegram/",
+			telegramSharedFiles,
+		),
+	);
+
+	lines.push("## 3. Business Module Facades (`src/modules/*/*.facade.ts`)", "");
+	lines.push("Import via `@/modules/<feature>`.", "");
+	const facadeFiles = collectFiles(
+		path.join(SRC_DIR, "modules"),
+		(_full, name) => name.endsWith(".facade.ts"),
+	);
+	for (const filePath of facadeFiles) {
+		const rel = toPosix(path.relative(ROOT, filePath));
+		const moduleName = rel.split("/")[2];
+		for (const facade of extractFacadeInfo(filePath)) {
+			lines.push(`### \`${facade.name}\` (\`@/modules/${moduleName}\`)`);
+			lines.push("");
+			for (const method of facade.methods) {
+				lines.push(`- ${method}`);
+			}
+			lines.push("");
+		}
+	}
+
+	const moduleHelperFiles = collectFiles(
+		path.join(SRC_DIR, "modules"),
+		(full, name) => {
+			if (!name.endsWith(".ts") || name === "index.ts") {
+				return false;
+			}
+			const posix = toPosix(full);
+			return /\/modules\/[^/]+\/(utils|helpers)\//.test(posix);
+		},
+	);
+	lines.push(
+		...buildTableSection(
+			"4. Module-Local Utilities & Helpers (Check Before Promoting to `src/shared/`)",
+			"module-internal or promote to @/shared if needed in >= 2 modules",
+			moduleHelperFiles,
+		),
+	);
+
+	return `${lines.join("\n").trimEnd()}\n`;
+};
+
+const generated = generateCatalog();
+
+if (IS_CHECK_MODE) {
+	if (!fs.existsSync(OUTPUT_PATH)) {
+		console.error(
+			"Catalog check failed: docs/SHARED_CATALOG.md does not exist. Run `npm run catalog:generate`.",
+		);
+		process.exit(1);
+	}
+	const existing = normalizeEol(fs.readFileSync(OUTPUT_PATH, "utf8"));
+	if (existing !== normalizeEol(generated)) {
+		console.error(
+			"Catalog check failed: docs/SHARED_CATALOG.md is out of date. Run `npm run catalog:generate`.",
+		);
+		process.exit(1);
+	}
+	console.log("Catalog check passed.");
+	process.exit(0);
+}
+
+fs.mkdirSync(path.dirname(OUTPUT_PATH), { recursive: true });
+fs.writeFileSync(OUTPUT_PATH, generated, "utf8");
+console.log(`Generated ${toPosix(path.relative(ROOT, OUTPUT_PATH))}.`);

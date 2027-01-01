@@ -1,1 +1,1 @@
-export * from "./formatFile";
+export * from "./format-file";

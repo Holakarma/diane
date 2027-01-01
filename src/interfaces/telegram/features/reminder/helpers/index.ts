@@ -1,2 +1,2 @@
-export * from "./classifyTelegramDeliveryError";
-export * from "./formatDueReminderMessage";
+export * from "./classify-telegram-delivery-error";
+export * from "./format-due-reminder-message";

@@ -1,0 +1,18 @@
+{
+	"threshold": 3,
+	"minLines": 7,
+	"minTokens": 60,
+	"reporters": ["console"],
+	"ignore": [
+		"**/tests/**",
+		"**/index.ts",
+		"**/*.dto.ts",
+		"**/*.entity.ts",
+		"**/*.module.ts",
+		"dist/**",
+		"generated/**",
+		"node_modules/**"
+	],
+	"format": ["typescript"],
+	"gitignore": true
+}

@@ -1,1 +1,1 @@
-export * from "./botCommands";
+export * from "./bot-commands";

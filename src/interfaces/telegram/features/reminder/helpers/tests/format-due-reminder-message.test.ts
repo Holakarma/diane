@@ -1,7 +1,7 @@
 import * as assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { TELEGRAM_MAX_MESSAGE_LENGTH } from "../../constants";
-import { formatDueReminderMessage } from "../formatDueReminderMessage";
+import { formatDueReminderMessage } from "../format-due-reminder-message";
 
 describe("formatDueReminderMessage", () => {
 	it("omits delay notice when reminder is sent on time or under 5 minutes late", () => {

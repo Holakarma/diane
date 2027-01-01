@@ -1,6 +1,6 @@
 import * as assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { classifyTelegramDeliveryError } from "../classifyTelegramDeliveryError";
+import { classifyTelegramDeliveryError } from "../classify-telegram-delivery-error";
 
 describe("classifyTelegramDeliveryError", () => {
 	it("classifies 429 Too Many Requests as retryable and parses retry_after seconds to ms", () => {

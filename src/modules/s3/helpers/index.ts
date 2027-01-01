@@ -1,1 +1,1 @@
-export * from "./formatS3ObjectList";
+export * from "./format-s3-object-list";

@@ -1,1 +1,1 @@
-export * from "./buildReminderSystemInstruction";
+export * from "./build-reminder-system-instruction";

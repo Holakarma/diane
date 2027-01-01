@@ -1,6 +1,6 @@
 import { DEFAULT_TIMEZONE } from "../constants";
 import { ZonedDateParts } from "../types";
-import { pad2 } from "./dateTime";
+import { pad2 } from "./date-time";
 
 export const isValidTimeZone = (timeZone: string): boolean => {
 	try {

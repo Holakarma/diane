@@ -49,8 +49,26 @@
         "enabled": true,
         "rules": {
             "preset": "recommended",
+            "complexity": {
+                "noExcessiveCognitiveComplexity": {
+                    "level": "error",
+                    "options": {
+                        "maxAllowedComplexity": 15
+                    }
+                }
+            },
+            "correctness": {
+                "noUnusedImports": "error",
+                "noUnusedPrivateClassMembers": "error",
+                "noUnusedVariables": "error"
+            },
             "style": {
+                "noParameterAssign": "error",
+                "useConst": "error",
                 "useImportType": "off"
+            },
+            "suspicious": {
+                "noExplicitAny": "error"
             }
         }
     },
@@ -63,6 +81,23 @@
             "javascript": {
                 "formatter": {
                     "expand": "always"
+                }
+            }
+        },
+        {
+            "includes": [
+                "src/modules/reminder/application/commands/dispatch-due-reminders.use-case.ts"
+            ],
+            "linter": {
+                "rules": {
+                    "complexity": {
+                        "noExcessiveCognitiveComplexity": {
+                            "level": "error",
+                            "options": {
+                                "maxAllowedComplexity": 21
+                            }
+                        }
+                    }
                 }
             }
         }

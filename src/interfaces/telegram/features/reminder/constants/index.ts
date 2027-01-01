@@ -1,1 +1,1 @@
-export * from "./reminderDelivery";
+export * from "./reminder-delivery";

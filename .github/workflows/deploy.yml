@@ -22,9 +22,7 @@ jobs:
                   cache: npm
             - run: npm ci
             - run: DATABASE_URL="postgresql://dummy:dummy@localhost:5432/dummy" npx prisma generate
-            - run: npm run lint
-            - run: npm run build
-            - run: npm test
+            - run: npm run verify
 
     build-and-push:
         needs: verify

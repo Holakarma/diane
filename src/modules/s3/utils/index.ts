@@ -1,1 +1,1 @@
-export * from "./validateS3Config";
+export * from "./validate-s3-config";

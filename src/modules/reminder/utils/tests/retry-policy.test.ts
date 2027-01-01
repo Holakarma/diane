@@ -1,7 +1,7 @@
 import * as assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { REMINDER_MIN_RATE_LIMIT_DELAY_MS, REMINDER_RETRY_BACKOFF_MS } from "../../constants";
-import { computeReminderFailureDecision } from "../retryPolicy";
+import { computeReminderFailureDecision } from "../retry-policy";
 
 describe("computeReminderFailureDecision", () => {
 	const now = new Date("2027-01-01T12:00:00.000Z");

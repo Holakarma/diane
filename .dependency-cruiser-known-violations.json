@@ -1,0 +1,67 @@
+[
+  {
+    "type": "dependency",
+    "from": "src/interfaces/telegram/features/reminder/listeners/tests/reminder-due.listener.test.ts",
+    "to": "src/modules/reminder/application/index.ts",
+    "unresolvedTo": "@/modules/reminder/application",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-tsconfig",
+      "aliased-tsconfig-paths",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-deep-module-import-from-outside"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/interfaces/telegram/features/reminder/listeners/tests/reminder-due.listener.test.ts",
+    "to": "src/modules/reminder/domain/index.ts",
+    "unresolvedTo": "@/modules/reminder/domain",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-tsconfig",
+      "aliased-tsconfig-paths",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-deep-module-import-from-outside"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/interfaces/telegram/features/reminder/listeners/tests/reminder-due.listener.test.ts",
+    "to": "src/modules/reminder/infrastructure/index.ts",
+    "unresolvedTo": "@/modules/reminder/infrastructure",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-tsconfig",
+      "aliased-tsconfig-paths",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-deep-module-import-from-outside"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/modules/gemini/utils/extract-function-calls.ts",
+    "to": "node_modules/@google/genai/dist/node/index.mjs",
+    "unresolvedTo": "@google/genai",
+    "dependencyTypes": [
+      "npm",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "sdk-only-in-gateways"
+    }
+  }
+]

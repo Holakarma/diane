@@ -1,3 +1,3 @@
-export * from "./botCommands";
+export * from "./bot-commands";
 export * from "./gemini";
 export * from "./message";

@@ -1,194 +1,87 @@
 ---
-description: Строгие правила масштабируемой архитектуры (Modular Monolith + Vertical Slices + Ports & Adapters + Events), границ модулей и единого стиля кода для проекта Diane.
+description: Обязательные архитектурные инварианты, протокол анти-дублирования, прагматичный дизайн и правила тестирования проекта Diane.
 ---
 
 # Инструкции для AI-агентов (Diane)
 
-Этот документ задаёт **обязательные** правила генерации и рефакторинга кода в проекте. Любой новый код и изменения существующего кода должны строго соответствовать описанной архитектуре, чтобы поддерживать **low coupling** между модулями и **high cohesion** внутри них.
+Этот файл задаёт **жёсткие инварианты** репозитория. Детальные шаблоны и процедуры вынесены в проектные скиллы (`.agents/skills/`):
+- `diane-architecture` — раскладка слоёв, шаблоны модулей, Telegram и Prisma.
+- `solid` — прагматичные SOLID / DRY / KISS / YAGNI для Diane (без оверинжиниринга).
+- `reuse-discovery` — протокол проверки Node 22 / зависимостей / каталога до написания кода.
+- `testing-policy` — Risk-Based Testing: матрица «что тестировать, а что нет».
+- `pre-finish-review` — чеклист финального саморевью перед сдачей задачи.
 
-## 1. Стек проекта
+---
 
-- **Runtime / Language:** Node.js, TypeScript (`strict: true`, path alias `@/* -> ./src/*`)
+## 1. Стек
+
+- **Runtime / Language:** Node.js 22+, TypeScript (`strict: true`, alias `@/* -> ./src/*`)
 - **Framework:** NestJS (`@nestjs/core`, `@nestjs/config`, `@nestjs/schedule`, `@nestjs/event-emitter`)
 - **Telegram:** `nestjs-telegraf` + `telegraf`
-- **Database:** Prisma 7 + PostgreSQL (`@prisma/adapter-pg`), сгенерированный клиент в `generated/prisma/client`
+- **Database:** Prisma 7 + PostgreSQL (`@prisma/adapter-pg`, клиент в `generated/prisma/client`)
 - **AI / Integrations:** `@google/genai`, `@aws-sdk/client-s3`
-- **Formatter / Linter:** Biome (`biome.json`)
+- **Quality Gates:** Biome (`biome.json`), `dependency-cruiser`, `knip`, `jscpd`, `node:test`
 
 ---
 
-## 2. Макро-архитектура проекта (`src/`)
+## 2. Непреложные архитектурные инварианты (проверяются автоматически)
 
-Проект построен как **Pragmatic Modular Monolith** с разделением на 4 корневых слоя:
+Проект — **Pragmatic Modular Monolith** (`src/modules/`, `src/interfaces/telegram/`, `src/infrastructure/`, `src/shared/`).
 
-```text
-src/
-├── modules/                 # Независимые бизнес-модули (Bounded Contexts: user, s3, gemini, reminder, ...)
-├── interfaces/              # Входные транспортные адаптеры (telegram и др.)
-│   └── telegram/            # Единый транспортный слой, сгруппированный по фича-подмодулям
-├── infrastructure/          # Общая техническая инфраструктура (PrismaModule, общие клиенты)
-│   └── database/prisma/
-├── shared/                  # Узкое общее ядро (доменно-независимые утилиты, DomainError, общие порты)
-├── app.module.ts            # Composition Root
-└── main.ts
-```
-
-### Жёсткие правила границ модулей (Low Coupling)
-1. **Единственная точка входа (Public API):** каждый бизнес-модуль в `src/modules/<feature>/` обязан иметь корневой `index.ts`. Внешний код может импортировать из модуля **только** через `@/modules/<feature>` (`<Feature>Module`, `<Feature>Facade`, доменные сущности, DTO, ошибки, события и публичные хелперы). **Запрещены** глубокие импорты во внутренние файлы чужого модуля (`@/modules/gemini/infrastructure/...`, `@/modules/reminder/application/...`).
-2. **Владение данными (Data Ownership):** модуль работает только со своими таблицами БД через собственный `Repository`. Прямой доступ к `PrismaService` разрешён **только** внутри `infrastructure/persistence/*.repository.ts`.
-3. **Изоляция Prisma и внешних SDK:** типы из `generated/prisma/client`, `@google/genai`, `@aws-sdk/*` **запрещено** протаскивать в `domain/`, `application/` и `interfaces/`. Модули оперируют собственными доменными моделями (`*.entity.ts`) и портами (`abstract class`).
-4. **Инверсия зависимостей на границах (DIP):**
-   - Между модулями и внешними системами используются абстрактные порты (`abstract class`, например `UserRepository`, `GeminiLlmGateway`, `S3StorageGateway`, `LlmToolChatPort`).
-   - В NestJS порты связываются через `{ provide: SomePort, useClass: ConcreteAdapter }` в `*.module.ts`.
-   - Кросс-модульные контракты (как `LlmToolChatPort`) размещаются в `src/shared/ports/`.
-5. **Событийная развязка (Event-Driven):** асинхронное взаимодействие между доменами и транспортом (например, доставка напоминаний `reminder` ↔ `telegram`) реализуется через `@nestjs/event-emitter` и типизированные события (`REMINDER_EVENTS`, `ReminderDueEvent`, `ReminderDeliveredEvent`, `ReminderDeliveryFailedEvent`). Доменные модули **никогда** не импортируют `TelegramModule` и `telegraf`.
-6. **Строго запрещены циклические зависимости** между модулями и файлами.
+1. **Public API модулей:** внешний код импортирует бизнес-модуль **только** через `@/modules/<feature>`, ядро — через `@/shared`, общую инфраструктуру — через `@/infrastructure`. Глубокие импорты в чужие слои запрещены.
+2. **Чистота `domain/`:** 0 импортов NestJS, Prisma, Telegraf, `@google/genai`, `@aws-sdk/*`, `application/`, `infrastructure/`.
+3. **Изоляция Prisma и SDK:**
+   - `PrismaService` и `generated/prisma/client` — **только** в `infrastructure/persistence/prisma-*.repository.ts` и `infrastructure/database/prisma/`.
+   - `@google/genai` и `@aws-sdk/*` — **только** в `infrastructure/gateways/`. Внешние ошибки переводятся на границе шлюза в подклассы `DomainError`.
+4. **Инверсия зависимостей (DIP) и Vertical Slices:**
+   - 1 операция = 1 `@Injectable()` `*.use-case.ts` в `application/{commands,queries,actions}/`; запрещены «толстые» `*.service.ts` в `src/modules/`.
+   - Зависимости на БД и внешние API описываются через `abstract class` в `domain/ports/` или `src/shared/ports/` и связываются в `*.module.ts`.
+   - `<feature>.facade.ts` — тонкая делегация в Use Cases, без бизнес-логики.
+5. **Событийная развязка и Telegram:**
+   - `src/modules/` никогда не импортирует `src/interfaces/` и `telegraf`. Асинхронная связь — через `@nestjs/event-emitter`.
+   - Команды/обработчики с авторизацией используют `@Auth()` и `@CurrentUser() user: UserEntity`.
+   - `TelegramReminderModule` — **последний** в `imports` `TelegramModule`; `ChatMessageHandler` — **последний** в `providers` `TelegramReminderModule` (пропускает `/` и активные сцены).
+6. **Изоляция `src/shared/` и отсутствие циклов:** `src/shared/` не импортирует `modules/`, `interfaces/`, `infrastructure/` и `generated/prisma`. Циклические зависимости запрещены.
+7. **Структура, нейминг и баррели:**
+   - Каждая рабочая подпапка `src/` имеет `index.ts`, **кроме** `tests/` (там `index.ts` запрещён) и контейнерных папок (`src/modules`, `src/interfaces`, `src/infrastructure/database`, `src/interfaces/telegram/features`).
+   - **Только `kebab-case` для всех файлов и папок в `src/` (`camelCase` запрещён):** классы/порты/DTO/сущности — `kebab-case.<role>.ts`; `constants/`, `utils/`, `helpers/`, `types/` — `kebab-case.ts` (именованные экспортируемые стрелочные функции с явными типами); тесты — `kebab-case.test.ts`.
+   - `PrismaModule` помечен `@Global()` — не дублируй `PrismaService` в `providers`. После правки `prisma/schema.prisma` обязательны `prisma migrate dev` и `prisma generate`.
 
 ---
 
-## 3. Микро-архитектура бизнес-модуля (`src/modules/<feature>/`)
+## 3. Протокол Search-First (анти-дублирование)
 
-Внутри каждого модуля функциональность разделена на слои и независимые **Use Cases** (1 операция = 1 `@Injectable()` класс = 1 файл):
-
-```text
-src/modules/<feature>/
-├── domain/                       # Чистый домен (0 импортов NestJS, Prisma, SDK, Telegraf!)
-│   ├── entities/                 # Доменные сущности (*.entity.ts)
-│   ├── errors/                   # Типизированные доменные ошибки (наследники DomainError)
-│   ├── events/                   # Контракты доменных событий (*.event.ts)
-│   ├── ports/                    # Абстрактные порты: репозитории и шлюзы (*.repository.ts, *.gateway.ts)
-│   └── index.ts
-├── application/                  # Независимые сценарии использования (Vertical Slices)
-│   ├── commands/                 # Операции изменения состояния (*.use-case.ts)
-│   ├── queries/                  # Операции чтения (*.use-case.ts)
-│   ├── actions/                  # Сценарии оркестрации / работы с внешними шлюзами (*.use-case.ts)
-│   ├── dto/                      # Входные/выходные контракты сценариев (*.dto.ts)
-│   └── index.ts
-├── infrastructure/               # Реализации портов и инфраструктурные адаптеры
-│   ├── persistence/              # Prisma-репозитории (prisma-*.repository.ts)
-│   ├── gateways/                 # Адаптеры внешних SDK (*-gateway.ts, *-adapter.ts)
-│   ├── listeners/                # @OnEvent()-обработчики домена (*.listener.ts)
-│   ├── schedulers/               # @Cron()-планировщики домена (*.scheduler.ts)
-│   └── index.ts
-├── constants/                    # Доменные константы (модели, лимиты, cron, tools)
-├── utils/                        # Чистые функции модуля без DI и побочных эффектов
-├── helpers/                      # Прикладные хелперы модуля (форматирование, сборка промптов)
-├── <feature>.facade.ts           # Тонкий публичный фасад модуля (делегирует в Use Cases)
-├── <feature>.module.ts           # Сборка DI (Ports -> Adapters, Use Cases, Facade)
-└── index.ts                      # Явный Public API модуля
-```
-
-### Правила декомпозиции внутри модуля
-1. **Правило зависимостей (Dependency Rule):** `application/` → `domain/` ← `infrastructure/`. Слой `domain/` не зависит ни от `application/`, ни от `infrastructure/`, ни от фреймворков.
-2. **Независимость Use Cases:** команды, запросы и действия в `application/` изолированы друг от друга — изменение одной операции не затрагивает соседние. Запрещены «толстые» `*.service.ts`, совмещающие БД, валидацию и внешние SDK.
-3. **Маппинг ошибок на границе инфраструктуры:** инфраструктурные шлюзы (`infrastructure/gateways/`) сами переводят ошибки внешних SDK в типизированные доменные ошибки (например, `GeminiLocationUnsupportedError`), чтобы транспортный слой проверял их через `instanceof`, а не парсил строки SDK.
-4. **YAGNI для подпапок:** подпапка (`errors/`, `events/`, `helpers/`, `utils/`, `schedulers/`, `listeners/` и т. д.) создаётся только тогда, когда в модуле появляется соответствующий код. Как только код появляется — он **обязательно** кладётся в свой слой.
+Прежде чем создать новую утилиту, хелпер, парсер или установить npm-пакет:
+1. Проверь **Node.js 22 stdlib** (`fetch`, `node:crypto` `randomUUID()`, `node:timers/promises`, `AbortSignal.timeout`, `URL`, `Intl.DateTimeFormat`).
+2. Проверь **установленные зависимости** в `package.json`.
+3. Прочитай **[docs/SHARED_CATALOG.md](docs/SHARED_CATALOG.md)** и проверь существующие `utils/` и `helpers/` модулей. При переиспользовании между `>= 2` модулями выноси общую функцию в `src/shared/`.
+4. При изменении экспортов в `src/shared/`, `src/interfaces/telegram/shared/` или `*.facade.ts` обнови каталог командой `npm run catalog:generate`.
 
 ---
 
-## 4. Транспортный слой Telegram (`src/interfaces/telegram/`)
+## 4. Прагматичный дизайн (SOLID, DRY, KISS, YAGNI)
 
-Telegram организован как **единый транспортный слой** с группировкой по независимым фича-подмодулям:
-
-```text
-src/interfaces/telegram/
-├── shared/                       # Общие элементы Telegram (TelegramSharedModule)
-│   ├── decorators/               # @Auth, @CurrentUser
-│   ├── guards/                   # AuthGuard (работает через UserFacade)
-│   ├── helpers/                  # getCommandArgs, formatGeminiLocationError
-│   ├── types/                    # TextMessageContext, SessionWithScenes, GeminiProxyState
-│   ├── telegram-shared.module.ts
-│   └── index.ts
-├── features/
-│   ├── user/                     # TelegramUserModule (/start, /me, /timezone)
-│   ├── s3/                       # TelegramS3Module (/s3_connect, /file_list, S3ConnectWizard)
-│   ├── gemini/                   # TelegramGeminiModule (/gemini_connect, /gemini_proxy, /ask)
-│   └── reminder/                 # TelegramReminderModule (/reminders, ReminderDueListener, ChatMessageHandler)
-├── telegram.module.ts            # Подключает TelegrafModule + все фича-подмодули
-└── index.ts
-```
-
-### Правила для `src/interfaces/telegram/`
-- Каждый фича-подмодуль импортирует `TelegramSharedModule` и нужные ему бизнес-модули (`@/modules/...`), обращаясь строго через их Public API (`*Facade`, доменные сущности, ошибки, события).
-- Все команды и обработчики, требующие зарегистрированного пользователя, используют `@Auth()` и `@CurrentUser() user: UserEntity`.
-- Подмодуль с универсальным обработчиком `@On("text")` (`TelegramReminderModule` с `ChatMessageHandler`) обязан регистрироваться **последним** в `imports` модуля `TelegramModule`, а сам `ChatMessageHandler` — **последним** в `providers` своего подмодуля; он обязан пропускать команды (`text.startsWith("/")`) и сообщения внутри активных wizard-сцен.
+- Следуй скиллу `solid`: SRP через Use Cases, ISP для портов, Strategy/lookup-мапы при `>= 3` ветках, ранние возвраты, композиция вместо наследования.
+- **Без оверинжиниринга:** не оборачивай простые примитивы в Value Objects без инвариантов, не вводи абстракции до **Rule of Three**, не создавай пустые слои про запас.
+- Избегай `any` (`noExplicitAny: error`) и высокой цикломатической сложности (`noExcessiveCognitiveComplexity <= 15`).
 
 ---
 
-## 5. Общее ядро `src/shared/`
+## 5. Политика тестирования (Risk-Based Testing)
 
-Весь переиспользуемый, доменно-независимый код выносится в `src/shared/`:
-
-```text
-src/shared/
-├── constants/          # Общие константы (DEFAULT_TIMEZONE)
-├── errors/             # Базовые классы ошибок (DomainError)
-├── helpers/            # Общие прикладные хелперы (formatBytes)
-├── ports/              # Кросс-модульные абстрактные порты (LlmToolChatPort)
-├── types/              # Общие типы и интерфейсы
-├── utils/              # Общие чистые утилиты (dateTime, timezone, url)
-└── index.ts            # Единая точка реэкспорта
-```
-
-### Правила работы с `shared`
-1. `src/shared/` **не имеет права** импортировать ничего из `src/modules/`, `src/interfaces/`, `src/infrastructure/` и `generated/prisma/client`.
-2. Снаружи всё из `shared` импортируется строго через `@/shared`.
-3. Перед написанием новой утилиты проверь `src/shared/` — не дублируй существующую функциональность.
+Следуй скиллу `testing-policy` — покрывай юнит-тестами **только критичную функциональность**:
+- **Тестируй (Tier 1):** state machines, ретраи/блокировки/конкурентность, таймзоны/даты/границы, доменные инварианты и лимиты, классификацию ошибок SDK, auth/безопасность и регрессии по багам.
+- **НЕ тестируй (Tier 2):** тонкие фасады, тривиальные CRUD use cases без логики, DTO/entities/constants/modules/barrels, обёртки над stdlib и «тесты-зеркала моков».
+- Юнит-тесты (`tests/*.test.ts`) соблюдают Public API модулей; межмодульные интеграционные сценарии размещаются в `test/integration/*.test.ts`. Предпочитай типизированные фейки вместо `as unknown as`.
 
 ---
 
-## 6. Строгие правила стиля, именования и импортов
+## 6. Обязательная проверка перед завершением
 
-### Именование файлов
-- **Классы, порты, сущности, ошибки, события, модули, команды и адаптеры** — `kebab-case.<role>.ts`:
-  - `*.module.ts`, `*.facade.ts`, `*.use-case.ts`, `*.repository.ts`, `*.gateway.ts`, `*.adapter.ts`, `*.entity.ts`, `*.dto.ts`, `*.error.ts`, `*.event.ts`, `*.command.ts`, `*.handler.ts`, `*.listener.ts`, `*.scheduler.ts`, `*.wizard.ts`, `*.guard.ts`, `*.decorator.ts`
-  - Примеры: `prisma-user.repository.ts`, `connect-s3.use-case.ts`, `google-genai.gateway.ts`, `reminder-due.event.ts`, `gemini-proxy.command.ts`.
-- **Чистые функции, константы и хелперы в `constants/`, `utils/`, `helpers/`, `types/`** — `camelCase.ts`:
-  - Примеры: `dateTime.ts`, `formatFile.ts`, `formatReminder.ts`, `getCommandArgs.ts`, `resolveRemindAtUtc.ts`, `validateS3Config.ts`.
-
-- **Тесты** — папка `tests/` рядом с тестируемым файлом, имя `<название_файла>.test.ts` (без `index.ts` внутри `tests/`):
-  - Примеры: `commands/tests/create-reminder.use-case.test.ts`, `utils/tests/retryPolicy.test.ts`, `listeners/tests/reminder-due.listener.test.ts`.
-
-### Barrel-экспорты (`index.ts`)
-- **Каждая** рабочая подпапка (кроме `tests/`) и каждый модуль обязаны содержать `index.ts`.
-- Межмодульные импорты идут строго через алиас и корень модуля:
-  ```ts
-  // Правильно
-  import { GeminiFacade, GeminiLocationUnsupportedError } from "@/modules/gemini";
-  import { LlmToolChatPort, normalizeHttpBaseUrl } from "@/shared";
-  import { PrismaService } from "@/infrastructure";
-
-  // Запрещено
-  import { PrismaGeminiConfigRepository } from "@/modules/gemini/infrastructure/persistence/prisma-gemini-config.repository";
-  import { normalizeHttpBaseUrl } from "../../../shared/utils/url";
-  ```
-- Внутри одного модуля импорты идут через относительные пути и barrel-файлы (`../domain`, `../constants`, `./commands`).
-
-### Стиль кода и Biome
-- В `utils/` и `helpers/` используй именованные экспортируемые стрелочные функции (`export const myHelper = (...): ReturnType => { ... };`) с явной типизацией параметров и возвращаемого значения.
-- Избегай `any`. Используй строгие интерфейсы, `unknown` + type guards и ранние возвраты (early return).
-- Форматирование и линтинг управляются строго `biome.json` (табы, двойные кавычки, `;`, `trailingCommas: "all"`, ширина строки 100).
-- `PrismaModule` помечен `@Global()` в `src/infrastructure/` — не дублируй `PrismaService` в `providers` других модулей.
-
----
-
-## 7. База данных (Prisma)
-
-- Любое изменение `prisma/schema.prisma` требует создания миграции и перегенерации клиента:
-  - `npx prisma migrate dev --name <migration_name>`
-  - `npx prisma generate`
-- Используй `@map("snake_case")` для колонок и `@@map("snake_case")` для таблиц, добавляй индексы (`@@index`) для полей фильтрации и сортировки в фоновых задачах.
-
----
-
-## 8. Обязательный чеклист перед завершением задачи
-
-Перед тем как считать задачу выполненной, агент обязан проверить:
-1. Код разложен по слоям архитектуры (`domain/`, `application/`, `infrastructure/`, `interfaces/telegram/features/`, `shared/`); нет «толстых» сервисов и нет протечки Prisma/SDK в `domain/`, `application/` и `interfaces/`.
-2. Все межмодульные импорты идут строго через Public API (`@/modules/<name>`, `@/shared`, `@/infrastructure`).
-3. Во всех созданных подпапках и модулях есть `index.ts`.
-4. Нет циклических зависимостей, мёртвого кода и брошенных файлов.
-5. Выполнены и прошли без ошибок команды:
-   - `npm run check` (Biome lint + format)
-   - `npm run build` (`nest build` / строгая проверка TypeScript)
-   - `npm test` (юнит-тесты)
+Перед тем как считать задачу выполненной:
+1. Сверь `git diff` по скиллу `pre-finish-review`.
+2. Выполни единый конвейер верификации без ошибок:
+   ```bash
+   npm run verify
+   ```
+   *(Запускает `biome ci`, `dependency-cruiser`, `check-structure`, `check-catalog`, `knip`, `jscpd`, `nest build` и `npm test`.)*

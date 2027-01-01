@@ -1,0 +1,25 @@
+{
+	"diane-post-edit-biome": {
+		"PostToolUse": [
+			{
+				"matcher": "write_file|edit_file",
+				"hooks": [
+					{
+						"type": "command",
+						"command": "node ./hooks/post-edit-check.mjs",
+						"timeout": 10
+					}
+				]
+			}
+		]
+	},
+	"diane-stop-verify-gate": {
+		"Stop": [
+			{
+				"type": "command",
+				"command": "node ./hooks/stop-verify-gate.mjs",
+				"timeout": 60
+			}
+		]
+	}
+}

@@ -1,1 +1,1 @@
-export * from "./geminiProxy";
+export * from "./gemini-proxy";
