@@ -12,6 +12,7 @@ const createReminder = (overrides: Partial<ReminderEntity>): ReminderEntity => (
 	remindAt: new Date("2027-01-01T11:00:00.000Z"),
 	nextAttemptAt: new Date("2027-01-01T11:00:00.000Z"),
 	hasTime: true,
+	recurrence: null,
 	status: "PROCESSING",
 	attempts: 0,
 	lockedAt: null,
@@ -62,10 +63,10 @@ describe("RecoverStuckRemindersUseCase", () => {
 			}),
 		];
 
-		let capturedCutoff: Date | null = null;
+		const capturedCutoffs: Date[] = [];
 		const repository = {
 			recoverStuckProcessing: async (leaseExpiredBefore: Date): Promise<number> => {
-				capturedCutoff = leaseExpiredBefore;
+				capturedCutoffs.push(leaseExpiredBefore);
 				let count = 0;
 				for (const item of items) {
 					if (
@@ -85,7 +86,7 @@ describe("RecoverStuckRemindersUseCase", () => {
 		const useCase = new RecoverStuckRemindersUseCase(repository);
 		const recovered = await useCase.execute(now, leaseMs);
 
-		assert.equal(capturedCutoff?.toISOString(), "2027-01-01T11:58:00.000Z");
+		assert.equal(capturedCutoffs[0]?.toISOString(), "2027-01-01T11:58:00.000Z");
 		assert.equal(recovered, 2);
 		assert.equal(items.find((i) => i.id === "expired-locked")?.status, "PENDING");
 		assert.equal(items.find((i) => i.id === "expired-locked")?.lockedAt, null);

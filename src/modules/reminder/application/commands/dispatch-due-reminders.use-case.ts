@@ -52,6 +52,7 @@ export class DispatchDueRemindersUseCase {
 						reminder.hasTime,
 						reminder.userTimezone,
 						reminder.attempts + 1,
+						reminder.recurrence,
 					),
 				);
 			} catch (error) {

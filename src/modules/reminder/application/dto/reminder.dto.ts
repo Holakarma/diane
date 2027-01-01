@@ -1,10 +1,21 @@
+import { RecurrenceFrequency } from "../../domain";
+
+export interface CreateReminderRecurrenceInput {
+	frequency: RecurrenceFrequency;
+	interval?: number | null;
+	daysOfWeek?: number[] | null;
+	dayOfMonth?: number | null;
+	month?: number | null;
+}
+
 export interface CreateReminderInput {
 	userId: string;
 	chatId: string;
 	text: string;
-	date: string;
+	date?: string | null;
 	time?: string | null;
 	timezone?: string | null;
+	recurrence?: CreateReminderRecurrenceInput | null;
 	now?: Date;
 }
 

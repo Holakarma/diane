@@ -6,7 +6,7 @@ import {
 	REMINDER_PAST_TOLERANCE_MS,
 } from "../../constants";
 import { ReminderEntity, ReminderRepository } from "../../domain";
-import { resolveRemindAtUtc } from "../../utils";
+import { computeFirstOccurrenceUtc, normalizeRecurrence, resolveRemindAtUtc } from "../../utils";
 import { CreateReminderInput } from "../dto";
 
 @Injectable()
@@ -26,22 +26,47 @@ export class CreateReminderUseCase {
 		}
 
 		const timezone = normalizeTimeZone(input.timezone);
+		const now = input.now ?? new Date();
+
+		if (input.recurrence) {
+			const recurrence = normalizeRecurrence(input.recurrence, {
+				startDate: input.date,
+				time: input.time,
+				timeZone: timezone,
+				now,
+			});
+			const remindAt = computeFirstOccurrenceUtc(recurrence, {
+				startDate: input.date,
+				timeZone: timezone,
+				now,
+			});
+
+			return this.reminderRepository.create({
+				userId: input.userId,
+				chatId: input.chatId,
+				text: trimmedText,
+				remindAt,
+				hasTime: Boolean(input.time?.trim()),
+				recurrence,
+			});
+		}
+
+		const dateStr = input.date?.trim() ?? "";
 		const { remindAt, hasTime } = resolveRemindAtUtc(
-			input.date,
+			dateStr,
 			input.time,
 			timezone,
 			DEFAULT_REMINDER_TIME,
 		);
 
-		const now = input.now ?? new Date();
 		if (remindAt.getTime() < now.getTime() - REMINDER_PAST_TOLERANCE_MS) {
 			if (!hasTime) {
 				throw new Error(
-					`Время по умолчанию (${DEFAULT_REMINDER_TIME}) для даты ${input.date} уже прошло. Уточните конкретное время.`,
+					`Время по умолчанию (${DEFAULT_REMINDER_TIME}) для даты ${dateStr} уже прошло. Уточните конкретное время.`,
 				);
 			}
 			throw new Error(
-				`Указанное время (${input.date} ${input.time}) уже в прошлом. Укажите будущую дату или время.`,
+				`Указанное время (${dateStr} ${input.time}) уже в прошлом. Укажите будущую дату или время.`,
 			);
 		}
 
@@ -51,6 +76,7 @@ export class CreateReminderUseCase {
 			text: trimmedText,
 			remindAt,
 			hasTime,
+			recurrence: null,
 		});
 	}
 }

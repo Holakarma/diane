@@ -17,6 +17,7 @@ const makeDueReminder = (overrides: Partial<DueReminderEntity>): DueReminderEnti
 	remindAt: new Date("2027-01-01T10:00:00.000Z"),
 	nextAttemptAt: new Date("2027-01-01T10:00:00.000Z"),
 	hasTime: true,
+	recurrence: null,
 	status: "PROCESSING",
 	attempts: 0,
 	lockedAt: new Date("2027-01-01T12:00:00.000Z"),

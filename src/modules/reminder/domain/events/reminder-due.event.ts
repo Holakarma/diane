@@ -1,3 +1,5 @@
+import { ReminderRecurrence } from "../entities";
+
 export const REMINDER_EVENTS = {
 	DUE: "reminder.due",
 	DELIVERED: "reminder.delivered",
@@ -13,6 +15,7 @@ export class ReminderDueEvent {
 		public readonly hasTime: boolean,
 		public readonly timezone: string,
 		public readonly attempt: number,
+		public readonly recurrence: ReminderRecurrence | null = null,
 	) {}
 }
 

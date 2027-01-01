@@ -1,4 +1,14 @@
 export type ReminderStatus = "PENDING" | "PROCESSING" | "SENT" | "FAILED" | "CANCELLED";
+export type RecurrenceFrequency = "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
+
+export interface ReminderRecurrence {
+	frequency: RecurrenceFrequency;
+	interval: number;
+	daysOfWeek: number[];
+	dayOfMonth: number | null;
+	month: number | null;
+	time: string;
+}
 
 export interface ReminderEntity {
 	id: string;
@@ -8,6 +18,7 @@ export interface ReminderEntity {
 	remindAt: Date;
 	nextAttemptAt: Date;
 	hasTime: boolean;
+	recurrence: ReminderRecurrence | null;
 	status: ReminderStatus;
 	attempts: number;
 	lockedAt: Date | null;

@@ -5,13 +5,13 @@ import { PrismaReminderRepository } from "../prisma-reminder.repository";
 
 describe("PrismaReminderRepository", () => {
 	it("sets nextAttemptAt = remindAt, attempts = 0, lockedAt = null on create", async () => {
-		let capturedCreateArgs: Record<string, unknown> | null = null;
+		const capturedCreateArgs: Array<Record<string, unknown>> = [];
 		const remindAt = new Date("2027-01-05T10:00:00.000Z");
 
 		const prismaMock = {
 			reminder: {
 				create: async (args: { data: Record<string, unknown> }) => {
-					capturedCreateArgs = args.data;
+					capturedCreateArgs.push(args.data);
 					return {
 						id: "rem-1",
 						...args.data,
@@ -34,9 +34,9 @@ describe("PrismaReminderRepository", () => {
 		});
 
 		assert.equal(created.status, "PENDING");
-		assert.equal(capturedCreateArgs?.nextAttemptAt, remindAt);
-		assert.equal(capturedCreateArgs?.attempts, 0);
-		assert.equal(capturedCreateArgs?.lockedAt, null);
+		assert.equal(capturedCreateArgs[0]?.nextAttemptAt, remindAt);
+		assert.equal(capturedCreateArgs[0]?.attempts, 0);
+		assert.equal(capturedCreateArgs[0]?.lockedAt, null);
 	});
 
 	it("uses atomic FOR UPDATE SKIP LOCKED SQL in claimDueReminders and maps returned rows", async () => {
@@ -57,6 +57,12 @@ describe("PrismaReminderRepository", () => {
 						remindAt: "2027-01-05T10:00:00.000Z",
 						nextAttemptAt: "2027-01-05T10:00:00.000Z",
 						hasTime: true,
+						recurrenceFrequency: "WEEKLY",
+						recurrenceInterval: 1,
+						recurrenceDaysOfWeek: [4],
+						recurrenceDayOfMonth: null,
+						recurrenceMonth: null,
+						recurrenceTime: "09:00",
 						status: "PROCESSING",
 						attempts: 1,
 						lockedAt: now.toISOString(),
@@ -80,8 +86,52 @@ describe("PrismaReminderRepository", () => {
 		assert.equal(capturedValues[1], 25);
 		assert.equal(claimed.length, 1);
 		assert.equal(claimed[0].userTimezone, "Asia/Yekaterinburg");
+		assert.deepEqual(claimed[0].recurrence, {
+			frequency: "WEEKLY",
+			interval: 1,
+			daysOfWeek: [4],
+			dayOfMonth: null,
+			month: null,
+			time: "09:00",
+		});
 		assert.ok(claimed[0].remindAt instanceof Date);
 		assert.ok(claimed[0].lockedAt instanceof Date);
+	});
+
+	it("atomically reschedules recurring reminder only while PROCESSING and clears lock/attempts/error", async () => {
+		const updateManyCalls: Array<{ where: unknown; data: unknown }> = [];
+		const prismaMock = {
+			reminder: {
+				updateMany: async (args: { where: unknown; data: unknown }) => {
+					updateManyCalls.push(args);
+					return { count: 1 };
+				},
+			},
+		} as unknown as PrismaService;
+
+		const repo = new PrismaReminderRepository(prismaMock);
+		const sentAt = new Date("2027-01-07T06:00:05.000Z");
+		const nextRemindAt = new Date("2027-01-14T06:00:00.000Z");
+
+		const updated = await repo.rescheduleNextOccurrence({
+			reminderId: "rem-rec",
+			nextRemindAt,
+			sentAt,
+		});
+
+		assert.equal(updated, true);
+		assert.deepEqual(updateManyCalls[0], {
+			where: { id: "rem-rec", status: "PROCESSING", recurrenceFrequency: { not: null } },
+			data: {
+				status: "PENDING",
+				remindAt: nextRemindAt,
+				nextAttemptAt: nextRemindAt,
+				sentAt,
+				attempts: 0,
+				lockedAt: null,
+				error: null,
+			},
+		});
 	});
 
 	it("clears lockedAt on markSent, scheduleRetry, and markFailed", async () => {

@@ -54,6 +54,7 @@ const makeProcessingReminder = (attempts = 0): ReminderEntity => ({
 	remindAt: new Date("2027-01-01T12:00:00.000Z"),
 	nextAttemptAt: new Date("2027-01-01T12:00:00.000Z"),
 	hasTime: true,
+	recurrence: null,
 	status: "PROCESSING",
 	attempts,
 	lockedAt: new Date("2027-01-01T12:00:05.000Z"),

@@ -11,6 +11,7 @@ const makeReminder = (overrides: Partial<ReminderEntity>): ReminderEntity => ({
 	remindAt: new Date("2027-01-01T10:00:00.000Z"),
 	nextAttemptAt: new Date("2027-01-01T10:00:00.000Z"),
 	hasTime: true,
+	recurrence: null,
 	status: "FAILED",
 	attempts: 6,
 	lockedAt: null,

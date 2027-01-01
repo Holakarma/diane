@@ -18,6 +18,7 @@ const createRepoStub = () => {
 				remindAt: data.remindAt,
 				nextAttemptAt: data.remindAt,
 				hasTime: data.hasTime,
+				recurrence: data.recurrence ?? null,
 				status: "PENDING",
 				attempts: 0,
 				lockedAt: null,
@@ -142,5 +143,32 @@ describe("CreateReminderUseCase", () => {
 				}),
 			/Время по умолчанию/,
 		);
+	});
+
+	it("creates recurring weekly reminder without explicit date and computes next matching weekday", async () => {
+		const { repository, created } = createRepoStub();
+		const useCase = new CreateReminderUseCase(repository);
+
+		// 2027-01-01 is Friday 10:00 UTC -> next Thursday is 2027-01-07
+		const saved = await useCase.execute({
+			userId: "u1",
+			chatId: "c1",
+			text: "Выпить железо",
+			time: "09:00",
+			timezone: "Europe/Moscow",
+			recurrence: { frequency: "WEEKLY", daysOfWeek: [4] },
+			now: baseNow,
+		});
+
+		assert.equal(created.length, 1);
+		assert.equal(saved.remindAt.toISOString(), "2027-01-07T06:00:00.000Z");
+		assert.deepEqual(saved.recurrence, {
+			frequency: "WEEKLY",
+			interval: 1,
+			daysOfWeek: [4],
+			dayOfMonth: null,
+			month: null,
+			time: "09:00",
+		});
 	});
 });

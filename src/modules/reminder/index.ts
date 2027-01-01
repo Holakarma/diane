@@ -1,5 +1,6 @@
 export type {
 	CreateReminderInput,
+	CreateReminderRecurrenceInput,
 	ReminderAssistantReply,
 	ReminderUserContext,
 } from "./application";
@@ -10,12 +11,19 @@ export {
 } from "./constants";
 export {
 	REMINDER_EVENTS,
+	type RecurrenceFrequency,
 	ReminderDeliveredEvent,
 	ReminderDeliveryFailedEvent,
 	ReminderDueEvent,
 	type ReminderEntity,
+	type ReminderRecurrence,
 	type ReminderStatus,
 } from "./domain";
 export { ReminderFacade } from "./reminder.facade";
 export { ReminderModule } from "./reminder.module";
-export { formatFailedReminderList, formatReminderDateTime, formatReminderList } from "./utils";
+export {
+	formatFailedReminderList,
+	formatRecurrenceSchedule,
+	formatReminderDateTime,
+	formatReminderList,
+} from "./utils";

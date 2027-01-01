@@ -1,5 +1,6 @@
 import { normalizeTimeZone } from "@/shared";
 import { ReminderEntity } from "../domain";
+import { formatRecurrenceSchedule } from "./format-recurrence";
 
 export const formatReminderDateTime = (date: Date, timeZone: string, hasTime: boolean): string => {
 	const tz = normalizeTimeZone(timeZone);
@@ -24,10 +25,18 @@ export const formatReminderDateTime = (date: Date, timeZone: string, hasTime: bo
 	return `${dateFormatted} в ${timeFormatted}`;
 };
 
+const formatReminderWhen = (item: ReminderEntity, timeZone: string): string => {
+	const nextWhen = formatReminderDateTime(item.remindAt, timeZone, item.hasTime);
+	if (!item.recurrence) {
+		return nextWhen;
+	}
+	return `🔁 ${formatRecurrenceSchedule(item.recurrence)} (следующее: ${nextWhen})`;
+};
+
 export const formatReminderList = (reminders: ReminderEntity[], timeZone: string): string => {
 	const tz = normalizeTimeZone(timeZone);
 	const lines = reminders.map((item, index) => {
-		const when = formatReminderDateTime(item.remindAt, tz, item.hasTime);
+		const when = formatReminderWhen(item, tz);
 		const retrySuffix = item.attempts > 0 ? ` [повтор #${item.attempts}]` : "";
 		return `${index + 1}. ${when} — ${item.text}${retrySuffix}`;
 	});
@@ -38,7 +47,7 @@ export const formatReminderList = (reminders: ReminderEntity[], timeZone: string
 export const formatFailedReminderList = (reminders: ReminderEntity[], timeZone: string): string => {
 	const tz = normalizeTimeZone(timeZone);
 	const lines = reminders.map((item, index) => {
-		const when = formatReminderDateTime(item.remindAt, tz, item.hasTime);
+		const when = formatReminderWhen(item, tz);
 		const reason = item.error ? ` (${item.error.slice(0, 80)})` : "";
 		return `${index + 1}. ${when} — ${item.text}${reason}`;
 	});

@@ -21,6 +21,7 @@ const makeReminder = (overrides: Partial<ReminderEntity>): ReminderEntity => ({
 	remindAt: new Date("2027-01-02T12:00:00.000Z"),
 	nextAttemptAt: new Date("2027-01-02T12:00:00.000Z"),
 	hasTime: true,
+	recurrence: null,
 	status: "PENDING",
 	attempts: 0,
 	lockedAt: null,
@@ -57,9 +58,24 @@ describe("RemindersCommand", () => {
 		assert.match(replies[0], /Активных напоминаний нет/);
 	});
 
-	it("shows both pending (with retry badge) and failed reminders with /reminders retry hint", async () => {
+	it("shows both pending (with retry badge and recurrence) and failed reminders with /reminders retry hint", async () => {
 		const facade = {
-			listPending: async () => [makeReminder({ text: "Встреча", attempts: 2 })],
+			listPending: async () => [
+				makeReminder({ text: "Встреча", attempts: 2 }),
+				makeReminder({
+					id: "rem-rec",
+					text: "Выпить железо",
+					remindAt: new Date("2027-01-07T06:00:00.000Z"),
+					recurrence: {
+						frequency: "WEEKLY",
+						interval: 1,
+						daysOfWeek: [4],
+						dayOfMonth: null,
+						month: null,
+						time: "09:00",
+					},
+				}),
+			],
 			listFailed: async () => [
 				makeReminder({
 					id: "rem-fail",
@@ -76,6 +92,10 @@ describe("RemindersCommand", () => {
 
 		assert.equal(replies.length, 1);
 		assert.match(replies[0], /Встреча \[повтор #2\]/);
+		assert.match(
+			replies[0],
+			/🔁 каждый четверг в 09:00 \(следующее: 07\.01\.2027 в 09:00\) — Выпить железо/,
+		);
 		assert.match(replies[0], /Не удалось отправить \(1\)/);
 		assert.match(replies[0], /Забрать посылку \(403: bot blocked\)/);
 		assert.match(replies[0], /\/reminders retry/);

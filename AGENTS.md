@@ -84,4 +84,4 @@ description: Обязательные архитектурные инвариа�
    ```bash
    npm run verify
    ```
-   *(Запускает `biome ci`, `dependency-cruiser`, `check-structure`, `check-catalog`, `knip`, `jscpd`, `nest build` и `npm test`.)*
+   *(Запускает `biome ci`, `dependency-cruiser`, `check-structure`, `check-catalog`, `knip`, `jscpd`, `typecheck` (`tsc`), `nest build` и `npm test`.)*

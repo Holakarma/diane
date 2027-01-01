@@ -19,6 +19,7 @@ import {
 	ReminderDueEvent,
 	ReminderEntity,
 	ReminderRepository,
+	RescheduleRecurringReminderRecord,
 	ScheduleReminderRetryRecord,
 } from "@/modules/reminder/domain";
 import { ReminderDeliveryResultListener } from "@/modules/reminder/infrastructure";
@@ -43,6 +44,11 @@ class EndToEndReminderRepo extends ReminderRepository {
 		return this.items.find((item) => item.id === id) ?? null;
 	}
 
+	async findByIdWithTimezone(id: string): Promise<DueReminderEntity | null> {
+		const target = this.items.find((item) => item.id === id);
+		return target ? { ...target, userTimezone: "Europe/Moscow" } : null;
+	}
+
 	async create(data: CreateReminderRecord): Promise<ReminderEntity> {
 		const now = new Date();
 		const entity: ReminderEntity = {
@@ -53,6 +59,7 @@ class EndToEndReminderRepo extends ReminderRepository {
 			remindAt: data.remindAt,
 			nextAttemptAt: data.remindAt,
 			hasTime: data.hasTime,
+			recurrence: data.recurrence ?? null,
 			status: "PENDING",
 			attempts: 0,
 			lockedAt: null,
@@ -118,6 +125,26 @@ class EndToEndReminderRepo extends ReminderRepository {
 			target.lockedAt = null;
 			target.error = null;
 		}
+	}
+
+	async rescheduleNextOccurrence(data: RescheduleRecurringReminderRecord): Promise<boolean> {
+		const target = this.items.find(
+			(item) =>
+				item.id === data.reminderId &&
+				item.status === "PROCESSING" &&
+				item.recurrence !== null,
+		);
+		if (!target) {
+			return false;
+		}
+		target.status = "PENDING";
+		target.remindAt = data.nextRemindAt;
+		target.nextAttemptAt = data.nextRemindAt;
+		target.sentAt = data.sentAt;
+		target.attempts = 0;
+		target.lockedAt = null;
+		target.error = null;
+		return true;
 	}
 
 	async scheduleRetry(data: ScheduleReminderRetryRecord): Promise<void> {
@@ -435,5 +462,34 @@ describe("ReminderDueListener", () => {
 		});
 		assert.equal(blocked.status, "SENT");
 		assert.equal(sentPayloads.length, 2);
+
+		// Scenario 3: Recurring reminder is delivered and automatically rescheduled to next day
+		const recurring = await repo.create({
+			userId: "u1",
+			chatId: "chat-1",
+			text: "Дать кошке витамины",
+			remindAt: new Date("2027-01-01T17:00:00.000Z"), // 20:00 MSK
+			hasTime: true,
+			recurrence: {
+				frequency: "DAILY",
+				interval: 1,
+				daysOfWeek: [],
+				dayOfMonth: null,
+				month: null,
+				time: "20:00",
+			},
+		});
+
+		await dispatchUseCase.execute({
+			now: new Date("2027-01-01T17:00:05.000Z"),
+			sameChatPacingMs: 0,
+		});
+		assert.equal(recurring.status, "PENDING");
+		assert.equal(recurring.attempts, 0);
+		assert.ok(recurring.sentAt instanceof Date);
+		assert.ok(recurring.remindAt.getTime() > new Date("2027-01-01T17:00:00.000Z").getTime());
+		assert.equal(sentPayloads.length, 3);
+		assert.match(sentPayloads[2], /Дать кошке витамины/);
+		assert.match(sentPayloads[2], /🔁 Повторяется: каждый день в 20:00/);
 	});
 });

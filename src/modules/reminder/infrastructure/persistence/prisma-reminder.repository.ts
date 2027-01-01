@@ -2,20 +2,34 @@ import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@/infrastructure";
 import {
 	Prisma,
+	RecurrenceFrequency as PrismaRecurrenceFrequency,
 	ReminderStatus as PrismaReminderStatus,
 	Reminder,
 } from "../../../../../generated/prisma/client";
+import { DEFAULT_REMINDER_TIME } from "../../constants";
 import {
 	CreateReminderRecord,
 	DueReminderEntity,
 	MarkReminderFailedRecord,
+	RecurrenceFrequency,
 	ReminderEntity,
+	ReminderRecurrence,
 	ReminderRepository,
 	ReminderStatus,
+	RescheduleRecurringReminderRecord,
 	ScheduleReminderRetryRecord,
 } from "../../domain";
 
-interface ClaimedReminderRow {
+interface RecurrenceColumns {
+	recurrenceFrequency: RecurrenceFrequency | null;
+	recurrenceInterval: number | null;
+	recurrenceDaysOfWeek: number[] | null;
+	recurrenceDayOfMonth: number | null;
+	recurrenceMonth: number | null;
+	recurrenceTime: string | null;
+}
+
+interface ClaimedReminderRow extends RecurrenceColumns {
 	id: string;
 	userId: string;
 	chatId: string;
@@ -33,6 +47,21 @@ interface ClaimedReminderRow {
 	userTimezone: string;
 }
 
+const mapRecurrence = (columns: RecurrenceColumns): ReminderRecurrence | null => {
+	if (!columns.recurrenceFrequency) {
+		return null;
+	}
+
+	return {
+		frequency: columns.recurrenceFrequency,
+		interval: columns.recurrenceInterval ?? 1,
+		daysOfWeek: columns.recurrenceDaysOfWeek ?? [],
+		dayOfMonth: columns.recurrenceDayOfMonth ?? null,
+		month: columns.recurrenceMonth ?? null,
+		time: columns.recurrenceTime ?? DEFAULT_REMINDER_TIME,
+	};
+};
+
 @Injectable()
 export class PrismaReminderRepository extends ReminderRepository {
 	constructor(private readonly prisma: PrismaService) {
@@ -44,7 +73,19 @@ export class PrismaReminderRepository extends ReminderRepository {
 		return record ? this.toEntity(record) : null;
 	}
 
+	async findByIdWithTimezone(reminderId: string): Promise<DueReminderEntity | null> {
+		const record = await this.prisma.reminder.findUnique({
+			where: { id: reminderId },
+			include: { user: { select: { timezone: true } } },
+		});
+		if (!record) {
+			return null;
+		}
+		return { ...this.toEntity(record), userTimezone: record.user.timezone };
+	}
+
 	async create(data: CreateReminderRecord): Promise<ReminderEntity> {
+		const recurrence = data.recurrence ?? null;
 		const record = await this.prisma.reminder.create({
 			data: {
 				userId: data.userId,
@@ -53,6 +94,14 @@ export class PrismaReminderRepository extends ReminderRepository {
 				remindAt: data.remindAt,
 				nextAttemptAt: data.remindAt,
 				hasTime: data.hasTime,
+				recurrenceFrequency: recurrence
+					? (recurrence.frequency as PrismaRecurrenceFrequency)
+					: null,
+				recurrenceInterval: recurrence ? recurrence.interval : null,
+				recurrenceDaysOfWeek: recurrence ? recurrence.daysOfWeek : [],
+				recurrenceDayOfMonth: recurrence ? recurrence.dayOfMonth : null,
+				recurrenceMonth: recurrence ? recurrence.month : null,
+				recurrenceTime: recurrence ? recurrence.time : null,
 				status: PrismaReminderStatus.PENDING,
 				attempts: 0,
 				lockedAt: null,
@@ -133,6 +182,12 @@ export class PrismaReminderRepository extends ReminderRepository {
 				u_rem.remind_at AS "remindAt",
 				u_rem.next_attempt_at AS "nextAttemptAt",
 				u_rem.has_time AS "hasTime",
+				u_rem.recurrence_frequency::text AS "recurrenceFrequency",
+				u_rem.recurrence_interval AS "recurrenceInterval",
+				u_rem.recurrence_days_of_week AS "recurrenceDaysOfWeek",
+				u_rem.recurrence_day_of_month AS "recurrenceDayOfMonth",
+				u_rem.recurrence_month AS "recurrenceMonth",
+				u_rem.recurrence_time AS "recurrenceTime",
 				u_rem.status::text AS "status",
 				u_rem.attempts,
 				u_rem.locked_at AS "lockedAt",
@@ -154,6 +209,7 @@ export class PrismaReminderRepository extends ReminderRepository {
 			remindAt: new Date(row.remindAt),
 			nextAttemptAt: new Date(row.nextAttemptAt),
 			hasTime: row.hasTime,
+			recurrence: mapRecurrence(row),
 			status: row.status,
 			attempts: Number(row.attempts),
 			lockedAt: row.lockedAt ? new Date(row.lockedAt) : null,
@@ -170,6 +226,27 @@ export class PrismaReminderRepository extends ReminderRepository {
 			where: { id: reminderId },
 			data: { status: PrismaReminderStatus.SENT, sentAt, lockedAt: null, error: null },
 		});
+	}
+
+	async rescheduleNextOccurrence(data: RescheduleRecurringReminderRecord): Promise<boolean> {
+		const result = await this.prisma.reminder.updateMany({
+			where: {
+				id: data.reminderId,
+				status: PrismaReminderStatus.PROCESSING,
+				recurrenceFrequency: { not: null },
+			},
+			data: {
+				status: PrismaReminderStatus.PENDING,
+				remindAt: data.nextRemindAt,
+				nextAttemptAt: data.nextRemindAt,
+				sentAt: data.sentAt,
+				attempts: 0,
+				lockedAt: null,
+				error: null,
+			},
+		});
+
+		return result.count > 0;
 	}
 
 	async scheduleRetry(data: ScheduleReminderRetryRecord): Promise<void> {
@@ -221,6 +298,7 @@ export class PrismaReminderRepository extends ReminderRepository {
 			remindAt: record.remindAt,
 			nextAttemptAt: record.nextAttemptAt,
 			hasTime: record.hasTime,
+			recurrence: mapRecurrence(record),
 			status: record.status,
 			attempts: record.attempts,
 			lockedAt: record.lockedAt,

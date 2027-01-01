@@ -72,4 +72,44 @@ describe("formatDueReminderMessage", () => {
 			/…\n\n⏱ Планировалось на 01\.01\.2027 в 12:00 \(отправлено с задержкой\)$/,
 		);
 	});
+
+	it("includes recurrence schedule footer for recurring reminders while staying within 4096-char limit", () => {
+		const remindAt = new Date("2027-01-01T17:00:00.000Z");
+		const recurrence = {
+			frequency: "DAILY" as const,
+			interval: 1,
+			daysOfWeek: [],
+			dayOfMonth: null,
+			month: null,
+			time: "20:00",
+		};
+
+		const regular = formatDueReminderMessage(
+			{
+				text: "Дать кошке витамины",
+				remindAt,
+				hasTime: true,
+				timezone: "Europe/Moscow",
+				recurrence,
+			},
+			new Date("2027-01-01T17:00:05.000Z"),
+		);
+		assert.equal(
+			regular,
+			"⏰ Напоминание:\n\nДать кошке витамины\n\n🔁 Повторяется: каждый день в 20:00",
+		);
+
+		const oversized = formatDueReminderMessage(
+			{
+				text: "Б".repeat(5_000),
+				remindAt,
+				hasTime: true,
+				timezone: "Europe/Moscow",
+				recurrence,
+			},
+			new Date("2027-01-01T17:00:05.000Z"),
+		);
+		assert.equal(oversized.length, TELEGRAM_MAX_MESSAGE_LENGTH);
+		assert.ok(oversized.endsWith("…\n\n🔁 Повторяется: каждый день в 20:00"));
+	});
 });
