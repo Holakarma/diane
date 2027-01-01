@@ -1,0 +1,77 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String        @id @default(uuid())
+  username     String        @unique
+  telegramId   String        @unique @map("telegram_id")
+  timezone     String        @default("Europe/Moscow")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  s3Config     S3Config?
+  geminiConfig GeminiConfig?
+  reminders    Reminder[]
+
+  @@map("users")
+}
+
+model S3Config {
+  id              String   @id @default(uuid())
+  userId          String   @unique @map("user_id")
+  endpoint        String
+  region          String
+  accessKeyId     String   @map("access_key_id")
+  secretAccessKey String   @map("secret_access_key")
+  bucket          String
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("s3_configs")
+}
+
+model GeminiConfig {
+  id           String  @id @default(uuid())
+  userId       String  @unique @map("user_id")
+  apiKey       String  @map("api_key")
+  proxyUrl     String? @map("proxy_url")
+  proxyEnabled Boolean @default(false) @map("proxy_enabled")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("gemini_configs")
+}
+
+enum ReminderStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+  CANCELLED
+}
+
+model Reminder {
+  id        String         @id @default(uuid())
+  userId    String         @map("user_id")
+  chatId    String         @map("chat_id")
+  text      String
+  remindAt  DateTime       @map("remind_at")
+  hasTime   Boolean        @default(true) @map("has_time")
+  status    ReminderStatus @default(PENDING)
+  error     String?
+  sentAt    DateTime?      @map("sent_at")
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, remindAt])
+  @@index([userId, status])
+  @@map("reminders")
+}

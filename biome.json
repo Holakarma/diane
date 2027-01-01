@@ -1,0 +1,70 @@
+{
+    "$schema": "https://biomejs.dev/schemas/2.6.6/schema.json",
+    "files": {
+        "includes": ["src/**/*.ts"]
+    },
+    "formatter": {
+        "enabled": true,
+        "useEditorconfig": false,
+        "indentStyle": "tab",
+        "indentWidth": 4,
+        "lineEnding": "lf",
+        "lineWidth": 100,
+        "bracketSpacing": true,
+        "bracketSameLine": false,
+        "delimiterSpacing": false,
+        "attributePosition": "auto",
+        "expand": "never",
+        "trailingNewline": true
+    },
+    "assist": {
+        "enabled": true,
+        "actions": {
+            "source": {
+                "organizeImports": "on"
+            }
+        }
+    },
+    "javascript": {
+        "parser": {
+            "unsafeParameterDecoratorsEnabled": true
+        },
+        "formatter": {
+            "enabled": true,
+            "quoteStyle": "double",
+            "jsxQuoteStyle": "double",
+            "quoteProperties": "asNeeded",
+            "trailingCommas": "all",
+            "semicolons": "always",
+            "arrowParentheses": "always",
+            "bracketSpacing": true,
+            "bracketSameLine": false,
+            "delimiterSpacing": false,
+            "operatorLinebreak": "after",
+            "expand": "never",
+            "trailingNewline": true
+        }
+    },
+    "linter": {
+        "enabled": true,
+        "rules": {
+            "preset": "recommended",
+            "style": {
+                "useImportType": "off"
+            }
+        }
+    },
+    "overrides": [
+        {
+            "includes": ["src/telegram/telegram.module.ts"],
+            "formatter": {
+                "expand": "always"
+            },
+            "javascript": {
+                "formatter": {
+                    "expand": "always"
+                }
+            }
+        }
+    ]
+}

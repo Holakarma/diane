@@ -1,0 +1,5 @@
+export const DEFAULT_REMINDER_TIME = "09:00";
+export const REMINDER_PAST_TOLERANCE_MS = 60_000;
+export const REMINDER_POLL_BATCH_SIZE = 50;
+export const REMINDER_ERROR_MAX_LENGTH = 500;
+export const REMINDER_CRON_EXPRESSION = "*/30 * * * * *";

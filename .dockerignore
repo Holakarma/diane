@@ -1,0 +1,26 @@
+# Dependencies & build output
+node_modules
+dist
+generated
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.db
+*.db-journal
+service-account.json
+web-app.json
+
+# VCS & IDE
+.git
+.gitignore
+.vscode
+.idea
+
+# Docs & Docker files
+README.md
+AGENTS.md
+Dockerfile
+docker-compose.yml
+.dockerignore
