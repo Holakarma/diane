@@ -9,7 +9,8 @@ RUN apt-get update -y \
 # 1. Full dependencies (for build and migrations)
 FROM base AS deps
 COPY package.json package-lock.json .npmrc ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm \
+	npm ci --no-audit --no-fund
 
 # 2. Generate Prisma Client and compile NestJS app
 FROM deps AS builder
@@ -26,10 +27,9 @@ COPY prisma.config.ts ./
 COPY prisma ./prisma
 CMD ["./node_modules/.bin/prisma", "migrate", "deploy"]
 
-# 4. Production dependencies only
-FROM base AS prod-deps
-COPY package.json package-lock.json .npmrc ./
-RUN npm ci --omit=dev && npm cache clean --force
+# 4. Production dependencies only (pruned from deps, avoids second npm ci)
+FROM deps AS prod-deps
+RUN npm prune --omit=dev
 
 # 5. Final lean production image
 FROM base AS runner

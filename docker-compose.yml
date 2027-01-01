@@ -21,6 +21,7 @@ services:
         max-file: "3"
 
   migrate:
+    image: ${MIGRATOR_IMAGE:-ghcr.io/holakarma/diane:migrator-latest}
     build:
       context: .
       dockerfile: Dockerfile
@@ -34,6 +35,7 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-diane}?schema=public
 
   app:
+    image: ${APP_IMAGE:-ghcr.io/holakarma/diane:latest}
     build:
       context: .
       dockerfile: Dockerfile
