@@ -14,7 +14,7 @@
         "format": "biome format --write src/",
         "lint": "biome lint src/",
         "check": "biome check --write --unsafe src/",
-        "test": "node --test -r ts-node/register/transpile-only -r tsconfig-paths/register test/*.spec.ts",
+        "test": "node --test -r ts-node/register/transpile-only -r tsconfig-paths/register \"src/**/tests/*.test.ts\"",
         "prisma:generate": "prisma generate",
         "prisma:migrate": "prisma migrate dev",
         "prisma:studio": "prisma studio"
@@ -25,6 +25,7 @@
         "@nestjs/common": "^12.4.0",
         "@nestjs/config": "^12.1.0",
         "@nestjs/core": "^12.4.0",
+        "@nestjs/event-emitter": "^12.0.4",
         "@nestjs/platform-express": "^12.4.0",
         "@nestjs/schedule": "^12.0.5",
         "@prisma/adapter-pg": "^7.10.1",
