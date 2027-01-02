@@ -13,5 +13,5 @@ export abstract class LlmTextGenerationPort {
 	abstract generateText(
 		userId: string,
 		options: LlmTextGenerationOptions,
-	): Promise<LlmTextGenerationResult | null>;
+	): Promise<LlmTextGenerationResult>;
 }

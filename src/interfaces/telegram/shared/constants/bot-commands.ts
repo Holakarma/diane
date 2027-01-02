@@ -36,6 +36,11 @@ export const TELEGRAM_BOT_COMMANDS: readonly TelegramBotCommandDefinition[] = [
 		helpDescription: "статус, адрес или переключение прокси для Gemini",
 	},
 	{
+		command: "gemini_check",
+		menuDescription: "Проверить валидность ключа Gemini",
+		helpDescription: "проверить валидность API-ключа и соединения с Gemini",
+	},
+	{
 		command: "s3_connect",
 		args: "[endpoint region accessKeyId secretAccessKey bucket]",
 		menuDescription: "Подключить S3 хранилище",

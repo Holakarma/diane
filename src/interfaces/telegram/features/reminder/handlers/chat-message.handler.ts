@@ -1,13 +1,20 @@
 import { Logger } from "@nestjs/common";
 import { Ctx, On, Update } from "nestjs-telegraf";
 import { AssistantFacade, ChatReplyContext } from "@/modules/assistant";
-import { GeminiFacade, GeminiLocationUnsupportedError } from "@/modules/gemini";
+import {
+	GeminiApiKeyMissingError,
+	GeminiFacade,
+	GeminiInvalidApiKeyError,
+	GeminiLocationUnsupportedError,
+} from "@/modules/gemini";
 import { ReminderFacade } from "@/modules/reminder";
 import { UserEntity } from "@/modules/user";
 import {
 	Auth,
 	CurrentUser,
+	formatGeminiInvalidApiKeyError,
 	formatGeminiLocationError,
+	formatGeminiMissingApiKeyError,
 	SessionWithScenes,
 	TextMessageContext,
 } from "../../../shared";
@@ -50,12 +57,6 @@ export class ChatMessageHandler {
 			const reply = await this.assistantFacade.processMessage(user, chatId, text, {
 				replyContext,
 			});
-			if (!reply.hasApiKey) {
-				await ctx.reply(
-					"⚠️ Сначала подключите Gemini API:\n/gemini_connect <api_key> [proxy_url]",
-				);
-				return;
-			}
 
 			const sentMessage = await ctx.reply(reply.text || "❌ Gemini вернул пустой ответ.");
 			if (reply.affectedReminderIds.length > 0 && sentMessage?.message_id) {
@@ -67,17 +68,36 @@ export class ChatMessageHandler {
 				);
 			}
 		} catch (error) {
-			const reason = error instanceof Error ? error.message : String(error);
-			this.logger.error(`Failed to process message for user ${user.id}: ${reason}`);
-
-			if (error instanceof GeminiLocationUnsupportedError) {
-				const config = await this.geminiFacade.findByUserId(user.id);
-				await ctx.reply(formatGeminiLocationError(config));
-				return;
-			}
-
-			await ctx.reply("❌ Не удалось обработать сообщение. Попробуйте позже.");
+			await this.handleProcessingError(ctx, user.id, error);
 		}
+	}
+
+	private async handleProcessingError(
+		ctx: TextMessageContext,
+		userId: string,
+		error: unknown,
+	): Promise<void> {
+		if (error instanceof GeminiApiKeyMissingError) {
+			await ctx.reply(formatGeminiMissingApiKeyError());
+			return;
+		}
+
+		if (error instanceof GeminiInvalidApiKeyError) {
+			this.logger.warn(`Invalid Gemini API key for user ${userId}: ${error.message}`);
+			await ctx.reply(formatGeminiInvalidApiKeyError());
+			return;
+		}
+
+		const reason = error instanceof Error ? error.message : String(error);
+		this.logger.error(`Failed to process message for user ${userId}: ${reason}`);
+
+		if (error instanceof GeminiLocationUnsupportedError) {
+			const config = await this.geminiFacade.findByUserId(userId);
+			await ctx.reply(formatGeminiLocationError(config));
+			return;
+		}
+
+		await ctx.reply("❌ Не удалось обработать сообщение. Попробуйте позже.");
 	}
 
 	private extractReplyContext(ctx: TextMessageContext): ChatReplyContext | undefined {

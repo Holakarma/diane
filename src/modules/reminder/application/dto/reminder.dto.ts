@@ -45,7 +45,6 @@ export interface ProcessReminderMessageOptions {
 }
 
 export interface ReminderAssistantReply {
-	hasApiKey: boolean;
 	text: string;
 	affectedReminderIds: string[];
 }

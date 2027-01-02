@@ -1,10 +1,14 @@
 import { Injectable } from "@nestjs/common";
-import { GeminiConfigRepository } from "../../domain";
+import { GeminiConfigRepository, GeminiLlmGateway } from "../../domain";
+import { validateAndPersistGeminiConfig } from "../../helpers";
 import { SetGeminiProxyEnabledResult } from "../dto";
 
 @Injectable()
 export class SetGeminiProxyEnabledUseCase {
-	constructor(private readonly configRepository: GeminiConfigRepository) {}
+	constructor(
+		private readonly configRepository: GeminiConfigRepository,
+		private readonly llmGateway: GeminiLlmGateway,
+	) {}
 
 	async execute(userId: string, enabled: boolean): Promise<SetGeminiProxyEnabledResult> {
 		const existing = await this.configRepository.findByUserId(userId);
@@ -17,6 +21,18 @@ export class SetGeminiProxyEnabledUseCase {
 		}
 
 		const updated = await this.configRepository.updateProxyEnabled(userId, enabled);
-		return { ok: true, proxyUrl: updated.proxyUrl, proxyEnabled: updated.proxyEnabled };
+		const { config, validation } = await validateAndPersistGeminiConfig(
+			this.configRepository,
+			this.llmGateway,
+			updated,
+		);
+
+		return {
+			ok: true,
+			config,
+			proxyUrl: config.proxyUrl,
+			proxyEnabled: config.proxyEnabled,
+			validation,
+		};
 	}
 }

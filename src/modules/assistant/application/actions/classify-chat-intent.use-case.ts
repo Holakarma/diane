@@ -26,7 +26,7 @@ export class ClassifyChatIntentUseCase {
 		userId: string,
 		message: string,
 		options?: ClassifyChatIntentOptions,
-	): Promise<ChatIntent | null> {
+	): Promise<ChatIntent> {
 		const response = await this.llmTextGeneration.generateText(userId, {
 			input: formatUserMessageWithReply(message, options?.replyToMessageText),
 			systemInstruction: buildIntentClassifierInstruction({
@@ -36,10 +36,6 @@ export class ClassifyChatIntentUseCase {
 			maxOutputTokens: INTENT_CLASSIFICATION_MAX_TOKENS,
 			responseSchema: CHAT_INTENT_RESPONSE_SCHEMA,
 		});
-
-		if (!response) {
-			return null;
-		}
 
 		const intent = parseChatIntent(response.text);
 		if (!intent) {

@@ -36,12 +36,23 @@ model S3Config {
   @@map("s3_configs")
 }
 
+enum GeminiKeyStatus {
+  UNCHECKED
+  VALID
+  INVALID
+  LOCATION_UNSUPPORTED
+  ERROR
+}
+
 model GeminiConfig {
-  id           String  @id @default(uuid())
-  userId       String  @unique @map("user_id")
-  apiKey       String  @map("api_key")
-  proxyUrl     String? @map("proxy_url")
-  proxyEnabled Boolean @default(false) @map("proxy_enabled")
+  id               String          @id @default(uuid())
+  userId           String          @unique @map("user_id")
+  apiKey           String          @map("api_key")
+  proxyUrl         String?         @map("proxy_url")
+  proxyEnabled     Boolean         @default(false) @map("proxy_enabled")
+  validationStatus GeminiKeyStatus @default(UNCHECKED) @map("validation_status")
+  validationError  String?         @map("validation_error")
+  validatedAt      DateTime?       @map("validated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

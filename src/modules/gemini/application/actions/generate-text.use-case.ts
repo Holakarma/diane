@@ -1,26 +1,26 @@
 import { Injectable } from "@nestjs/common";
-import { LlmTextGenerationOptions, LlmTextGenerationResult } from "@/shared";
+import {
+	HasLlmApiKeyValidator,
+	LlmApiKeyValidatorPort,
+	LlmTextGenerationOptions,
+	LlmTextGenerationResult,
+	RequireValidApiKey,
+} from "@/shared";
 import { GeminiConfigRepository, GeminiLlmGateway } from "../../domain";
+import { runWithGeminiConnection } from "../../helpers";
 
 @Injectable()
-export class GenerateTextUseCase {
+export class GenerateTextUseCase implements HasLlmApiKeyValidator {
 	constructor(
+		readonly apiKeyValidator: LlmApiKeyValidatorPort,
 		private readonly configRepository: GeminiConfigRepository,
 		private readonly llmGateway: GeminiLlmGateway,
 	) {}
 
-	async execute(
-		userId: string,
-		options: LlmTextGenerationOptions,
-	): Promise<LlmTextGenerationResult | null> {
-		const config = await this.configRepository.findByUserId(userId);
-		if (!config?.apiKey) {
-			return null;
-		}
-
-		return this.llmGateway.generateText(
-			{ apiKey: config.apiKey, proxyUrl: config.proxyUrl, proxyEnabled: config.proxyEnabled },
-			options,
+	@RequireValidApiKey()
+	execute(userId: string, options: LlmTextGenerationOptions): Promise<LlmTextGenerationResult> {
+		return runWithGeminiConnection(this.configRepository, userId, (connection) =>
+			this.llmGateway.generateText(connection, options),
 		);
 	}
 }

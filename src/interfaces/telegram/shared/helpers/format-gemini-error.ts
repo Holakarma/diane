@@ -1,5 +1,17 @@
 import { GeminiProxyState } from "../types";
 
+export const formatGeminiMissingApiKeyError = (): string =>
+	"⚠️ Сначала подключите Gemini API:\n/gemini_connect <api_key> [proxy_url]";
+
+export const formatGeminiInvalidApiKeyError = (reason?: string | null): string => {
+	const detail = reason?.trim() ? `\nПричина: ${reason.trim()}` : "";
+	return (
+		`🔑 API-ключ Gemini недействителен или отозван.${detail}\n\n` +
+		"Обновите ключ командой:\n" +
+		"/gemini_connect <api_key> [proxy_url]"
+	);
+};
+
 export const formatGeminiLocationError = (config?: GeminiProxyState | null): string => {
 	if (!config?.proxyUrl) {
 		return (

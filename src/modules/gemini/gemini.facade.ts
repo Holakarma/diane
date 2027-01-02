@@ -8,11 +8,13 @@ import {
 import {
 	ChatWithToolsUseCase,
 	ConnectGeminiUseCase,
+	GeminiConfigWithValidation,
 	GenerateTextUseCase,
 	GetGeminiConfigUseCase,
 	SetGeminiProxyEnabledResult,
 	SetGeminiProxyEnabledUseCase,
 	UpdateGeminiProxyUrlUseCase,
+	ValidateGeminiKeyUseCase,
 } from "./application";
 import { GeminiConfigEntity } from "./domain";
 
@@ -23,6 +25,7 @@ export class GeminiFacade {
 		private readonly connectGeminiUseCase: ConnectGeminiUseCase,
 		private readonly updateGeminiProxyUrlUseCase: UpdateGeminiProxyUrlUseCase,
 		private readonly setGeminiProxyEnabledUseCase: SetGeminiProxyEnabledUseCase,
+		private readonly validateGeminiKeyUseCase: ValidateGeminiKeyUseCase,
 		private readonly generateTextUseCase: GenerateTextUseCase,
 		private readonly chatWithToolsUseCase: ChatWithToolsUseCase,
 	) {}
@@ -31,11 +34,18 @@ export class GeminiFacade {
 		return this.getGeminiConfigUseCase.execute(userId);
 	}
 
-	connect(userId: string, apiKey: string, proxyUrl?: string | null): Promise<GeminiConfigEntity> {
+	connect(
+		userId: string,
+		apiKey: string,
+		proxyUrl?: string | null,
+	): Promise<GeminiConfigWithValidation> {
 		return this.connectGeminiUseCase.execute(userId, apiKey, proxyUrl);
 	}
 
-	updateProxyUrl(userId: string, proxyUrl: string | null): Promise<GeminiConfigEntity | null> {
+	updateProxyUrl(
+		userId: string,
+		proxyUrl: string | null,
+	): Promise<GeminiConfigWithValidation | null> {
 		return this.updateGeminiProxyUrlUseCase.execute(userId, proxyUrl);
 	}
 
@@ -43,17 +53,21 @@ export class GeminiFacade {
 		return this.setGeminiProxyEnabledUseCase.execute(userId, enabled);
 	}
 
+	validateKey(userId: string): Promise<GeminiConfigWithValidation | null> {
+		return this.validateGeminiKeyUseCase.execute(userId);
+	}
+
 	generateText(
 		userId: string,
 		options: LlmTextGenerationOptions,
-	): Promise<LlmTextGenerationResult | null> {
+	): Promise<LlmTextGenerationResult> {
 		return this.generateTextUseCase.execute(userId, options);
 	}
 
 	chatWithTools(
 		userId: string,
 		options: LlmChatWithToolsOptions,
-	): Promise<LlmChatWithToolsResult | null> {
+	): Promise<LlmChatWithToolsResult> {
 		return this.chatWithToolsUseCase.execute(userId, options);
 	}
 }

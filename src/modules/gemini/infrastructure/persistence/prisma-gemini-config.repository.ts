@@ -1,6 +1,24 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@/infrastructure";
-import { GeminiConfigEntity, GeminiConfigRepository } from "../../domain";
+import {
+	GeminiConfig,
+	GeminiKeyStatus as PrismaGeminiKeyStatus,
+} from "../../../../../generated/prisma/client";
+import {
+	GeminiConfigEntity,
+	GeminiConfigRepository,
+	GeminiKeyStatus,
+	GeminiValidationRecord,
+} from "../../domain";
+
+const toValidationColumns = (validation?: GeminiValidationRecord) =>
+	validation
+		? {
+				validationStatus: validation.status as PrismaGeminiKeyStatus,
+				validationError: validation.error,
+				validatedAt: validation.validatedAt,
+			}
+		: {};
 
 @Injectable()
 export class PrismaGeminiConfigRepository extends GeminiConfigRepository {
@@ -17,11 +35,22 @@ export class PrismaGeminiConfigRepository extends GeminiConfigRepository {
 		userId: string,
 		apiKey: string,
 		proxyUrl?: string | null,
+		validation?: GeminiValidationRecord,
 	): Promise<GeminiConfigEntity> {
+		const validationColumns = toValidationColumns(validation);
 		const record = await this.prisma.geminiConfig.upsert({
 			where: { userId },
-			create: { userId, apiKey, ...(proxyUrl !== undefined ? { proxyUrl } : {}) },
-			update: { apiKey, ...(proxyUrl !== undefined ? { proxyUrl } : {}) },
+			create: {
+				userId,
+				apiKey,
+				...(proxyUrl !== undefined ? { proxyUrl } : {}),
+				...validationColumns,
+			},
+			update: {
+				apiKey,
+				...(proxyUrl !== undefined ? { proxyUrl } : {}),
+				...validationColumns,
+			},
 		});
 		return this.toEntity(record);
 	}
@@ -42,19 +71,27 @@ export class PrismaGeminiConfigRepository extends GeminiConfigRepository {
 		return this.toEntity(record);
 	}
 
-	private toEntity(record: {
-		id: string;
-		userId: string;
-		apiKey: string;
-		proxyUrl: string | null;
-		proxyEnabled: boolean;
-	}): GeminiConfigEntity {
+	async updateValidationStatus(
+		userId: string,
+		validation: GeminiValidationRecord,
+	): Promise<GeminiConfigEntity> {
+		const record = await this.prisma.geminiConfig.update({
+			where: { userId },
+			data: toValidationColumns(validation),
+		});
+		return this.toEntity(record);
+	}
+
+	private toEntity(record: GeminiConfig): GeminiConfigEntity {
 		return {
 			id: record.id,
 			userId: record.userId,
 			apiKey: record.apiKey,
 			proxyUrl: record.proxyUrl,
 			proxyEnabled: record.proxyEnabled,
+			validationStatus: record.validationStatus as GeminiKeyStatus,
+			validationError: record.validationError,
+			validatedAt: record.validatedAt,
 		};
 	}
 }

@@ -16,8 +16,7 @@ export interface ProcessChatMessageOptions {
 }
 
 export interface AssistantMessageReply {
-	hasApiKey: boolean;
-	intent: ChatIntent | null;
+	intent: ChatIntent;
 	text: string;
 	affectedReminderIds: string[];
 }

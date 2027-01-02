@@ -5,7 +5,12 @@ import {
 	AssistantMessageReply,
 	ProcessChatMessageOptions,
 } from "@/modules/assistant";
-import { GeminiFacade, GeminiLocationUnsupportedError } from "@/modules/gemini";
+import {
+	GeminiApiKeyMissingError,
+	GeminiFacade,
+	GeminiInvalidApiKeyError,
+	GeminiLocationUnsupportedError,
+} from "@/modules/gemini";
 import { ReminderFacade } from "@/modules/reminder";
 import { UserEntity } from "@/modules/user";
 import { SessionWithScenes, TextMessageContext } from "../../../../shared";
@@ -52,7 +57,7 @@ describe("ChatMessageHandler", () => {
 		const assistantFacade = {
 			processMessage: async (): Promise<AssistantMessageReply> => {
 				calls++;
-				return { hasApiKey: true, intent: "question", text: "ok", affectedReminderIds: [] };
+				return { intent: "question", text: "ok", affectedReminderIds: [] };
 			},
 		} as unknown as AssistantFacade;
 		const reminderFacade = {} as unknown as ReminderFacade;
@@ -74,24 +79,35 @@ describe("ChatMessageHandler", () => {
 		assert.equal(inScene.replies.length, 0);
 	});
 
-	it("prompts to connect Gemini when user has no API key", async () => {
-		const assistantFacade = {
-			processMessage: async (): Promise<AssistantMessageReply> => ({
-				hasApiKey: false,
-				intent: null,
-				text: "",
-				affectedReminderIds: [],
-			}),
-		} as unknown as AssistantFacade;
-		const reminderFacade = {} as unknown as ReminderFacade;
-		const geminiFacade = {} as unknown as GeminiFacade;
-		const handler = new ChatMessageHandler(assistantFacade, reminderFacade, geminiFacade);
+	it("prompts to connect Gemini on GeminiApiKeyMissingError and to update key on GeminiInvalidApiKeyError", async () => {
+		const missingHandler = new ChatMessageHandler(
+			{
+				processMessage: async () => {
+					throw new GeminiApiKeyMissingError();
+				},
+			} as unknown as AssistantFacade,
+			{} as unknown as ReminderFacade,
+			{} as unknown as GeminiFacade,
+		);
+		const missing = createCtx("Что такое REST?");
+		await missingHandler.handleText(missing.ctx, testUser);
+		assert.equal(missing.replies.length, 1);
+		assert.match(missing.replies[0], /\/gemini_connect/);
 
-		const { ctx, replies } = createCtx("Что такое REST?");
-		await handler.handleText(ctx, testUser);
-
-		assert.equal(replies.length, 1);
-		assert.match(replies[0], /\/gemini_connect/);
+		const invalidHandler = new ChatMessageHandler(
+			{
+				processMessage: async () => {
+					throw new GeminiInvalidApiKeyError("API key expired");
+				},
+			} as unknown as AssistantFacade,
+			{} as unknown as ReminderFacade,
+			{} as unknown as GeminiFacade,
+		);
+		const invalid = createCtx("Что такое REST?");
+		await invalidHandler.handleText(invalid.ctx, testUser);
+		assert.equal(invalid.replies.length, 1);
+		assert.match(invalid.replies[0], /недействителен или отозван/);
+		assert.match(invalid.replies[0], /\/gemini_connect/);
 	});
 
 	it("forwards reply_to_message context and links sent confirmation message to affected reminders", async () => {
@@ -112,7 +128,6 @@ describe("ChatMessageHandler", () => {
 			): Promise<AssistantMessageReply> => {
 				receivedOptions.push(options);
 				return {
-					hasApiKey: true,
 					intent: "reminder",
 					text: "Перенёс на завтра в 10:00. Подходит?",
 					affectedReminderIds: ["rem-1"],
@@ -156,7 +171,6 @@ describe("ChatMessageHandler", () => {
 	it("does not send a duplicate error reply if linking the confirmation message fails after reply succeeded", async () => {
 		const assistantFacade = {
 			processMessage: async (): Promise<AssistantMessageReply> => ({
-				hasApiKey: true,
 				intent: "reminder",
 				text: "Поставил напоминание на 19:00. Подходит?",
 				affectedReminderIds: ["rem-1"],
@@ -179,7 +193,6 @@ describe("ChatMessageHandler", () => {
 	it("replies with empty-response notice when Gemini returns blank text", async () => {
 		const assistantFacade = {
 			processMessage: async (): Promise<AssistantMessageReply> => ({
-				hasApiKey: true,
 				intent: "question",
 				text: "",
 				affectedReminderIds: [],
@@ -210,8 +223,9 @@ describe("ChatMessageHandler", () => {
 				apiKey: "key",
 				proxyUrl: null,
 				proxyEnabled: false,
-				createdAt: new Date(),
-				updatedAt: new Date(),
+				validationStatus: "LOCATION_UNSUPPORTED" as const,
+				validationError: null,
+				validatedAt: new Date(),
 			}),
 		} as unknown as GeminiFacade;
 		const handler = new ChatMessageHandler(assistantFacade, reminderFacade, geminiFacade);

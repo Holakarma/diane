@@ -11,7 +11,7 @@ export class GeminiLlmToolChatAdapter extends LlmToolChatPort {
 	chatWithTools(
 		userId: string,
 		options: LlmChatWithToolsOptions,
-	): Promise<LlmChatWithToolsResult | null> {
+	): Promise<LlmChatWithToolsResult> {
 		return this.chatWithToolsUseCase.execute(userId, options);
 	}
 }

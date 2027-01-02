@@ -4,6 +4,7 @@ import {
 	LlmTextGenerationOptions,
 	LlmTextGenerationResult,
 } from "@/shared";
+import { GeminiKeyValidationResult } from "../entities";
 
 export interface GeminiConnectionConfig {
 	apiKey: string;
@@ -12,6 +13,7 @@ export interface GeminiConnectionConfig {
 }
 
 export abstract class GeminiLlmGateway {
+	abstract validateKey(connection: GeminiConnectionConfig): Promise<GeminiKeyValidationResult>;
 	abstract generateText(
 		connection: GeminiConnectionConfig,
 		options: LlmTextGenerationOptions,

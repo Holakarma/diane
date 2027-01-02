@@ -7,27 +7,71 @@ import {
 	LlmTextGenerationResult,
 	LlmToolCallRecord,
 	LlmToolExecutor,
+	withTimeout,
 } from "@/shared";
 import {
 	DEFAULT_GEMINI_MODEL,
 	DEFAULT_MAX_TOOL_ROUNDS,
 	DEFAULT_TEXT_GENERATION_MAX_TOKENS,
 	DEFAULT_TOOL_CHAT_MAX_TOKENS,
+	GEMINI_KEY_CHECK_TIMEOUT_MS,
 } from "../../constants";
 import {
 	GeminiConnectionConfig,
+	GeminiInvalidApiKeyError,
+	GeminiKeyValidationResult,
 	GeminiLlmGateway,
 	GeminiLocationUnsupportedError,
 } from "../../domain";
-import {
-	extractFunctionCalls,
-	isGeminiUnsupportedLocationError,
-	resolveProxyBaseUrl,
-} from "../../utils";
+import { classifyGeminiApiError, extractFunctionCalls, resolveProxyBaseUrl } from "../../utils";
 
 @Injectable()
 export class GoogleGenAiGateway extends GeminiLlmGateway {
 	private readonly logger = new Logger(GoogleGenAiGateway.name);
+
+	async validateKey(connection: GeminiConnectionConfig): Promise<GeminiKeyValidationResult> {
+		const trimmedKey = connection.apiKey.trim();
+		if (!trimmedKey || /\s/.test(trimmedKey) || /[^\x21-\x7E]/.test(trimmedKey)) {
+			return {
+				status: "INVALID",
+				model: DEFAULT_GEMINI_MODEL,
+				error: "Некорректный формат API-ключа.",
+				checkedAt: new Date(),
+			};
+		}
+
+		const gemini = this.createClient({ ...connection, apiKey: trimmedKey });
+		try {
+			await withTimeout(
+				gemini.models.get({
+					model: DEFAULT_GEMINI_MODEL,
+					config: { abortSignal: AbortSignal.timeout(GEMINI_KEY_CHECK_TIMEOUT_MS) },
+				}),
+				GEMINI_KEY_CHECK_TIMEOUT_MS,
+				`Gemini key check timed out after ${GEMINI_KEY_CHECK_TIMEOUT_MS}ms`,
+			);
+			return {
+				status: "VALID",
+				model: DEFAULT_GEMINI_MODEL,
+				error: null,
+				checkedAt: new Date(),
+			};
+		} catch (error) {
+			const classified = classifyGeminiApiError(error);
+			const status =
+				classified.kind === "LOCATION_UNSUPPORTED"
+					? "LOCATION_UNSUPPORTED"
+					: classified.kind === "INVALID_API_KEY"
+						? "INVALID"
+						: "ERROR";
+			return {
+				status,
+				model: DEFAULT_GEMINI_MODEL,
+				error: classified.reason,
+				checkedAt: new Date(),
+			};
+		}
+	}
 
 	async generateText(
 		connection: GeminiConnectionConfig,
@@ -125,8 +169,12 @@ export class GoogleGenAiGateway extends GeminiLlmGateway {
 		try {
 			return await operation();
 		} catch (error) {
-			if (isGeminiUnsupportedLocationError(error)) {
+			const classified = classifyGeminiApiError(error);
+			if (classified.kind === "LOCATION_UNSUPPORTED") {
 				throw new GeminiLocationUnsupportedError();
+			}
+			if (classified.kind === "INVALID_API_KEY") {
+				throw new GeminiInvalidApiKeyError(classified.reason);
 			}
 			throw error;
 		}

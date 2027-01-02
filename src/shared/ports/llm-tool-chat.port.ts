@@ -39,5 +39,5 @@ export abstract class LlmToolChatPort {
 	abstract chatWithTools(
 		userId: string,
 		options: LlmChatWithToolsOptions,
-	): Promise<LlmChatWithToolsResult | null>;
+	): Promise<LlmChatWithToolsResult>;
 }

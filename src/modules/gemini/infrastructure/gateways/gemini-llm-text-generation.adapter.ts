@@ -11,7 +11,7 @@ export class GeminiLlmTextGenerationAdapter extends LlmTextGenerationPort {
 	generateText(
 		userId: string,
 		options: LlmTextGenerationOptions,
-	): Promise<LlmTextGenerationResult | null> {
+	): Promise<LlmTextGenerationResult> {
 		return this.generateTextUseCase.execute(userId, options);
 	}
 }

@@ -1,19 +1,26 @@
 import { Injectable } from "@nestjs/common";
 import { ReminderEntity, ReminderFacade, ReminderReplyContext } from "@/modules/reminder";
-import { LlmTextGenerationPort } from "@/shared";
+import {
+	HasLlmApiKeyValidator,
+	LlmApiKeyValidatorPort,
+	LlmTextGenerationPort,
+	RequireValidApiKey,
+} from "@/shared";
 import { CHAT_INTENTS, QUESTION_ANSWER_MAX_TOKENS } from "../../constants";
 import { buildQuestionSystemInstruction, formatUserMessageWithReply } from "../../helpers";
 import { AssistantMessageReply, AssistantUserContext, ProcessChatMessageOptions } from "../dto";
 import { ClassifyChatIntentUseCase } from "./classify-chat-intent.use-case";
 
 @Injectable()
-export class ProcessChatMessageUseCase {
+export class ProcessChatMessageUseCase implements HasLlmApiKeyValidator {
 	constructor(
+		readonly apiKeyValidator: LlmApiKeyValidatorPort,
 		private readonly classifyChatIntentUseCase: ClassifyChatIntentUseCase,
 		private readonly llmTextGeneration: LlmTextGenerationPort,
 		private readonly reminderFacade: ReminderFacade,
 	) {}
 
+	@RequireValidApiKey((user: AssistantUserContext) => user.id)
 	async execute(
 		user: AssistantUserContext,
 		chatId: string,
@@ -42,9 +49,6 @@ export class ProcessChatMessageUseCase {
 			activeReminders,
 			timezone: user.timezone,
 		});
-		if (!intent) {
-			return { hasApiKey: false, intent: null, text: "", affectedReminderIds: [] };
-		}
 
 		if (intent === CHAT_INTENTS.REMINDER) {
 			return this.delegateToReminder(user, chatId, message, now, {
@@ -59,11 +63,7 @@ export class ProcessChatMessageUseCase {
 			maxOutputTokens: QUESTION_ANSWER_MAX_TOKENS,
 		});
 
-		if (!answer) {
-			return { hasApiKey: false, intent, text: "", affectedReminderIds: [] };
-		}
-
-		return { hasApiKey: true, intent, text: answer.text, affectedReminderIds: [] };
+		return { intent, text: answer.text, affectedReminderIds: [] };
 	}
 
 	private async delegateToReminder(
@@ -79,7 +79,6 @@ export class ProcessChatMessageUseCase {
 			activeReminders: context.activeReminders,
 		});
 		return {
-			hasApiKey: reminderReply.hasApiKey,
 			intent: CHAT_INTENTS.REMINDER,
 			text: reminderReply.text,
 			affectedReminderIds: reminderReply.affectedReminderIds,

@@ -1,5 +1,12 @@
 import { Injectable } from "@nestjs/common";
-import { LlmToolChatPort, LlmToolExecutionResult, normalizeTimeZone } from "@/shared";
+import {
+	HasLlmApiKeyValidator,
+	LlmApiKeyValidatorPort,
+	LlmToolChatPort,
+	LlmToolExecutionResult,
+	normalizeTimeZone,
+	RequireValidApiKey,
+} from "@/shared";
 import { REMINDER_TOOL_NAMES, REMINDER_TOOLS } from "../../constants";
 import { RecurrenceFrequency, ReminderEntity } from "../../domain";
 import { buildReminderSystemInstruction } from "../../helpers";
@@ -47,10 +54,11 @@ const readOptionalMode = (value: unknown): ReminderScheduleMode | undefined => {
 };
 
 @Injectable()
-export class ProcessReminderMessageUseCase {
+export class ProcessReminderMessageUseCase implements HasLlmApiKeyValidator {
 	private readonly toolHandlers: Record<string, ToolHandler>;
 
 	constructor(
+		readonly apiKeyValidator: LlmApiKeyValidatorPort,
 		private readonly llmToolChat: LlmToolChatPort,
 		private readonly createReminderUseCase: CreateReminderUseCase,
 		private readonly updateReminderUseCase: UpdateReminderUseCase,
@@ -67,6 +75,7 @@ export class ProcessReminderMessageUseCase {
 		};
 	}
 
+	@RequireValidApiKey((user: ReminderUserContext) => user.id)
 	async execute(
 		user: ReminderUserContext,
 		chatId: string,
@@ -103,21 +112,13 @@ export class ProcessReminderMessageUseCase {
 				}),
 		});
 
-		if (!response) {
-			return {
-				hasApiKey: false,
-				text: "⚠️ Сначала подключите Gemini API:\n/gemini_connect <api_key> [proxy_url]",
-				affectedReminderIds: [],
-			};
-		}
-
 		const affectedReminderIds = this.resolveAffectedReminderIds(
 			createdOrUpdatedIds,
 			cancelledIds,
 			options?.replyContext?.linkedReminders,
 		);
 
-		return { hasApiKey: true, text: response.text || "Готово.", affectedReminderIds };
+		return { text: response.text || "Готово.", affectedReminderIds };
 	}
 
 	private resolveAffectedReminderIds(

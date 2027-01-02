@@ -1,6 +1,11 @@
 import * as assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { LlmChatWithToolsOptions, LlmToolChatPort, LlmToolExecutionResult } from "@/shared";
+import {
+	LlmApiKeyValidatorPort,
+	LlmChatWithToolsOptions,
+	LlmToolChatPort,
+	LlmToolExecutionResult,
+} from "@/shared";
 import { REMINDER_TOOL_NAMES } from "../../../constants";
 import {
 	CreateReminderRecord,
@@ -15,6 +20,21 @@ import {
 } from "../../commands";
 import { ListPendingRemindersUseCase } from "../../queries";
 import { ProcessReminderMessageUseCase } from "../process-reminder-message.use-case";
+
+class FakeApiKeyValidator extends LlmApiKeyValidatorPort {
+	public readonly checkedUsers: string[] = [];
+
+	constructor(private readonly errorToThrow?: Error) {
+		super();
+	}
+
+	async ensureValidKey(userId: string): Promise<void> {
+		this.checkedUsers.push(userId);
+		if (this.errorToThrow) {
+			throw this.errorToThrow;
+		}
+	}
+}
 
 class InMemoryReminderRepo extends ReminderRepository {
 	public readonly items: ReminderEntity[] = [];
@@ -145,6 +165,7 @@ describe("ProcessReminderMessageUseCase", () => {
 		};
 
 		const useCase = new ProcessReminderMessageUseCase(
+			new FakeApiKeyValidator(),
 			fakeLlm,
 			new CreateReminderUseCase(repo),
 			new UpdateReminderUseCase(repo),
@@ -160,7 +181,6 @@ describe("ProcessReminderMessageUseCase", () => {
 			{ now: new Date("2027-01-01T18:30:00.000Z") },
 		);
 
-		assert.equal(reply.hasApiKey, true);
 		assert.deepEqual(reply.affectedReminderIds, ["rem-1", "rem-2"]);
 		assert.equal(repo.items.length, 2);
 
@@ -247,6 +267,7 @@ describe("ProcessReminderMessageUseCase", () => {
 		};
 
 		const useCase = new ProcessReminderMessageUseCase(
+			new FakeApiKeyValidator(),
 			fakeLlm,
 			new CreateReminderUseCase(repo),
 			new UpdateReminderUseCase(repo),
@@ -328,6 +349,7 @@ describe("ProcessReminderMessageUseCase", () => {
 		};
 
 		const editUseCase = new ProcessReminderMessageUseCase(
+			new FakeApiKeyValidator(),
 			editLlm,
 			new CreateReminderUseCase(repo),
 			new UpdateReminderUseCase(repo),
@@ -361,6 +383,7 @@ describe("ProcessReminderMessageUseCase", () => {
 		};
 
 		const deleteUseCase = new ProcessReminderMessageUseCase(
+			new FakeApiKeyValidator(),
 			deleteLlm,
 			new CreateReminderUseCase(repo),
 			new UpdateReminderUseCase(repo),

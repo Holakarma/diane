@@ -13,8 +13,10 @@ Import via `@/shared`.
 | File | Exports |
 | :--- | :--- |
 | `src/shared/constants/timezone.ts` | `DEFAULT_TIMEZONE` |
+| `src/shared/decorators/require-valid-api-key.decorator.ts` | `RequireValidApiKey(resolveUserId?: (...args: SelectorArgs) => string)` |
 | `src/shared/errors/domain.error.ts` | `abstract class DomainError` |
 | `src/shared/helpers/format-file.ts` | `formatBytes(bytes: number): string` |
+| `src/shared/ports/llm-api-key-validator.port.ts` | `abstract class LlmApiKeyValidatorPort`<br>`interface HasLlmApiKeyValidator` |
 | `src/shared/ports/llm-text-generation.port.ts` | `interface LlmTextGenerationOptions`<br>`interface LlmTextGenerationResult`<br>`abstract class LlmTextGenerationPort` |
 | `src/shared/ports/llm-tool-chat.port.ts` | `interface LlmFunctionTool`<br>`interface LlmToolExecutionResult`<br>`type LlmToolExecutor`<br>`interface LlmToolCallRecord`<br>`interface LlmChatWithToolsOptions`<br>`interface LlmChatWithToolsResult`<br>`abstract class LlmToolChatPort` |
 | `src/shared/types/date-time.ts` | `interface ParsedDate`<br>`interface ParsedTime`<br>`interface ZonedDateParts` |
@@ -34,7 +36,8 @@ Import via `relative ../shared barrel inside src/interfaces/telegram/`.
 | `src/interfaces/telegram/shared/decorators/current-user.decorator.ts` | `CurrentUser` |
 | `src/interfaces/telegram/shared/guards/auth.guard.ts` | `class AuthGuard` |
 | `src/interfaces/telegram/shared/helpers/format-bot-commands-help.ts` | `formatBotCommandsHelp(commands: readonly TelegramBotCommandDefinition[] = TELEGRAM_BOT_COMMANDS): string` |
-| `src/interfaces/telegram/shared/helpers/format-gemini-error.ts` | `formatGeminiLocationError(config?: GeminiProxyState \| null): string` |
+| `src/interfaces/telegram/shared/helpers/format-gemini-error.ts` | `formatGeminiMissingApiKeyError(): string`<br>`formatGeminiInvalidApiKeyError(reason?: string \| null): string`<br>`formatGeminiLocationError(config?: GeminiProxyState \| null): string` |
+| `src/interfaces/telegram/shared/helpers/format-gemini-status.ts` | `formatGeminiKeyCheckSummary(config: GeminiConfigEntity, timezone: string): string`<br>`formatGeminiProfileStatus(config: GeminiConfigEntity \| null, timezone: string): string`<br>`formatGeminiValidationOutcome(config: GeminiConfigEntity, validation: GeminiKeyValidationResult): string` |
 | `src/interfaces/telegram/shared/helpers/get-command-args.ts` | `getCommandArgs(text: string): string[]` |
 | `src/interfaces/telegram/shared/types/bot-commands.ts` | `interface TelegramBotCommandDefinition` |
 | `src/interfaces/telegram/shared/types/gemini.ts` | `interface GeminiProxyState` |
@@ -51,11 +54,12 @@ Import via `@/modules/<feature>`.
 ### `GeminiFacade` (`@/modules/gemini`)
 
 - `findByUserId(userId: string): Promise<GeminiConfigEntity | null>`
-- `connect(userId: string, apiKey: string, proxyUrl?: string | null): Promise<GeminiConfigEntity>`
-- `updateProxyUrl(userId: string, proxyUrl: string | null): Promise<GeminiConfigEntity | null>`
+- `connect(userId: string, apiKey: string, proxyUrl?: string | null): Promise<GeminiConfigWithValidation>`
+- `updateProxyUrl(userId: string, proxyUrl: string | null): Promise<GeminiConfigWithValidation | null>`
 - `setProxyEnabled(userId: string, enabled: boolean): Promise<SetGeminiProxyEnabledResult>`
-- `generateText(userId: string, options: LlmTextGenerationOptions): Promise<LlmTextGenerationResult | null>`
-- `chatWithTools(userId: string, options: LlmChatWithToolsOptions): Promise<LlmChatWithToolsResult | null>`
+- `validateKey(userId: string): Promise<GeminiConfigWithValidation | null>`
+- `generateText(userId: string, options: LlmTextGenerationOptions): Promise<LlmTextGenerationResult>`
+- `chatWithTools(userId: string, options: LlmChatWithToolsOptions): Promise<LlmChatWithToolsResult>`
 
 ### `ReminderFacade` (`@/modules/reminder`)
 
@@ -93,8 +97,10 @@ Import via `module-internal or promote to @/shared if needed in >= 2 modules`.
 | `src/modules/assistant/helpers/build-question-system-instruction.ts` | `buildQuestionSystemInstruction(): string` |
 | `src/modules/assistant/helpers/format-user-message-with-reply.ts` | `formatUserMessageWithReply(message: string, replyToMessageText?: string \| null): string` |
 | `src/modules/assistant/utils/parse-chat-intent.ts` | `parseChatIntent(rawOutput: string \| null \| undefined): ChatIntent \| null` |
+| `src/modules/gemini/helpers/run-with-gemini-connection.ts` | `runWithGeminiConnection(configRepository: GeminiConfigRepository, userId: string, operation: (connection: GeminiConnectionConfig) => Promise<T>): Promise<T>` |
+| `src/modules/gemini/helpers/validate-gemini-config.ts` | `interface ValidatedGeminiConfigResult`<br>`validateAndPersistGeminiConfig(configRepository: GeminiConfigRepository, llmGateway: GeminiLlmGateway, config: GeminiConfigEntity): Promise<ValidatedGeminiConfigResult>` |
+| `src/modules/gemini/utils/classify-gemini-error.ts` | `type GeminiErrorKind`<br>`interface ClassifiedGeminiError`<br>`isGeminiUnsupportedLocationError(error: unknown): boolean`<br>`isGeminiInvalidApiKeyError(error: unknown): boolean`<br>`classifyGeminiApiError(error: unknown): ClassifiedGeminiError` |
 | `src/modules/gemini/utils/extract-function-calls.ts` | `extractFunctionCalls(steps?: Interactions.Step[]): Interactions.FunctionCallStep[]` |
-| `src/modules/gemini/utils/is-unsupported-location-error.ts` | `isGeminiUnsupportedLocationError(error: unknown): boolean` |
 | `src/modules/gemini/utils/resolve-proxy-base-url.ts` | `resolveProxyBaseUrl(proxyUrl?: string \| null, proxyEnabled = false): string \| undefined` |
 | `src/modules/reminder/helpers/build-reminder-system-instruction.ts` | `interface ReminderPromptContext`<br>`buildReminderSystemInstruction(now: Date, timezone: string, context?: ReminderPromptContext): string` |
 | `src/modules/reminder/utils/format-recurrence.ts` | `formatRecurrenceSchedule(recurrence: ReminderRecurrence): string` |
