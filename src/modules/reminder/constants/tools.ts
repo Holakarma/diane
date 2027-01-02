@@ -92,14 +92,14 @@ export const REMINDER_TOOLS: LlmFunctionTool[] = [
 		type: "function",
 		name: REMINDER_TOOL_NAMES.UPDATE_REMINDER,
 		description:
-			"Изменяет существующее активное (PENDING) напоминание по его ID: текст, дату, время, периодичность, либо переводит его между разовым (ONE_TIME) и регулярным (RECURRING). Используй при корректировке напоминания (в том числе когда пользователь отвечает реплаем на сообщение бота с подтверждением напоминания).",
+			"Изменяет существующее активное (PENDING) напоминание по его ID: текст, дату, время, периодичность, либо переводит его между разовым (ONE_TIME) и регулярным (RECURRING). Используй при любой корректировке действующего напоминания — как по обычному сообщению пользователя, так и при ответе реплаем на сообщение бота.",
 		parameters: {
 			type: "object",
 			properties: {
 				reminder_id: {
 					type: "string",
 					description:
-						"UUID активного напоминания (из контекста реплая или из list_reminders).",
+						"UUID активного напоминания (из списка действующих напоминаний, из контекста реплая или из list_reminders).",
 				},
 				text: {
 					type: "string",
@@ -160,13 +160,14 @@ export const REMINDER_TOOLS: LlmFunctionTool[] = [
 		type: "function",
 		name: REMINDER_TOOL_NAMES.CANCEL_REMINDER,
 		description:
-			"Отменяет активное разовое или регулярное напоминание по его ID (для регулярного прекращает все будущие повторения). Если ID неизвестен, сначала вызови list_reminders.",
+			"Отменяет (удаляет) активное разовое или регулярное напоминание по его ID (для регулярного прекращает все будущие повторения). Используй ID из списка действующих напоминаний, контекста реплая или вызови list_reminders.",
 		parameters: {
 			type: "object",
 			properties: {
 				reminder_id: {
 					type: "string",
-					description: "UUID напоминания, полученный из list_reminders.",
+					description:
+						"UUID напоминания из списка действующих напоминаний, контекста реплая или list_reminders.",
 				},
 			},
 			required: ["reminder_id"],

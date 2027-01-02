@@ -41,7 +41,7 @@ export const formatReminderList = (reminders: ReminderEntity[], timeZone: string
 		return `${index + 1}. ${when} — ${item.text}${retrySuffix}`;
 	});
 
-	return `⏰ Активные напоминания (${tz}):\n\n${lines.join("\n")}\n\nЧтобы отменить, просто напишите в чат, какое напоминание убрать.`;
+	return `⏰ Активные напоминания (${tz}):\n\n${lines.join("\n")}\n\nЧтобы изменить или отменить, просто напишите в чат, что именно нужно поправить или убрать.`;
 };
 
 export const formatFailedReminderList = (reminders: ReminderEntity[], timeZone: string): string => {

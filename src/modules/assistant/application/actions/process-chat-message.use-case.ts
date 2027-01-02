@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { ReminderFacade, ReminderReplyContext } from "@/modules/reminder";
+import { ReminderEntity, ReminderFacade, ReminderReplyContext } from "@/modules/reminder";
 import { LlmTextGenerationPort } from "@/shared";
 import { CHAT_INTENTS, QUESTION_ANSWER_MAX_TOKENS } from "../../constants";
 import { buildQuestionSystemInstruction, formatUserMessageWithReply } from "../../helpers";
@@ -31,23 +31,26 @@ export class ProcessChatMessageUseCase {
 			);
 			if (linkedReminders.length > 0) {
 				return this.delegateToReminder(user, chatId, message, now, {
-					...replyContext,
-					linkedReminders,
+					replyContext: { ...replyContext, linkedReminders },
 				});
 			}
 		}
 
-		const intent = await this.classifyChatIntentUseCase.execute(
-			user.id,
-			message,
-			replyContext?.replyToMessageText,
-		);
+		const activeReminders = await this.reminderFacade.listPending(user.id);
+		const intent = await this.classifyChatIntentUseCase.execute(user.id, message, {
+			replyToMessageText: replyContext?.replyToMessageText,
+			activeReminders,
+			timezone: user.timezone,
+		});
 		if (!intent) {
 			return { hasApiKey: false, intent: null, text: "", affectedReminderIds: [] };
 		}
 
 		if (intent === CHAT_INTENTS.REMINDER) {
-			return this.delegateToReminder(user, chatId, message, now, replyContext);
+			return this.delegateToReminder(user, chatId, message, now, {
+				replyContext,
+				activeReminders,
+			});
 		}
 
 		const answer = await this.llmTextGeneration.generateText(user.id, {
@@ -68,11 +71,12 @@ export class ProcessChatMessageUseCase {
 		chatId: string,
 		message: string,
 		now: Date,
-		replyContext?: ReminderReplyContext,
+		context: { replyContext?: ReminderReplyContext; activeReminders?: ReminderEntity[] },
 	): Promise<AssistantMessageReply> {
 		const reminderReply = await this.reminderFacade.processMessage(user, chatId, message, {
 			now,
-			replyContext,
+			replyContext: context.replyContext,
+			activeReminders: context.activeReminders,
 		});
 		return {
 			hasApiKey: reminderReply.hasApiKey,

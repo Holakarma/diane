@@ -89,14 +89,14 @@ Import via `module-internal or promote to @/shared if needed in >= 2 modules`.
 
 | File | Exports |
 | :--- | :--- |
-| `src/modules/assistant/helpers/build-intent-classifier-instruction.ts` | `buildIntentClassifierInstruction(): string` |
+| `src/modules/assistant/helpers/build-intent-classifier-instruction.ts` | `interface IntentClassifierContext`<br>`buildIntentClassifierInstruction(context?: IntentClassifierContext): string` |
 | `src/modules/assistant/helpers/build-question-system-instruction.ts` | `buildQuestionSystemInstruction(): string` |
 | `src/modules/assistant/helpers/format-user-message-with-reply.ts` | `formatUserMessageWithReply(message: string, replyToMessageText?: string \| null): string` |
 | `src/modules/assistant/utils/parse-chat-intent.ts` | `parseChatIntent(rawOutput: string \| null \| undefined): ChatIntent \| null` |
 | `src/modules/gemini/utils/extract-function-calls.ts` | `extractFunctionCalls(steps?: Interactions.Step[]): Interactions.FunctionCallStep[]` |
 | `src/modules/gemini/utils/is-unsupported-location-error.ts` | `isGeminiUnsupportedLocationError(error: unknown): boolean` |
 | `src/modules/gemini/utils/resolve-proxy-base-url.ts` | `resolveProxyBaseUrl(proxyUrl?: string \| null, proxyEnabled = false): string \| undefined` |
-| `src/modules/reminder/helpers/build-reminder-system-instruction.ts` | `buildReminderSystemInstruction(now: Date, timezone: string, replyContext?: ReminderReplyContext): string` |
+| `src/modules/reminder/helpers/build-reminder-system-instruction.ts` | `interface ReminderPromptContext`<br>`buildReminderSystemInstruction(now: Date, timezone: string, context?: ReminderPromptContext): string` |
 | `src/modules/reminder/utils/format-recurrence.ts` | `formatRecurrenceSchedule(recurrence: ReminderRecurrence): string` |
 | `src/modules/reminder/utils/format-reminder.ts` | `formatReminderDateTime(date: Date, timeZone: string, hasTime: boolean): string`<br>`formatReminderList(reminders: ReminderEntity[], timeZone: string): string`<br>`formatFailedReminderList(reminders: ReminderEntity[], timeZone: string): string` |
 | `src/modules/reminder/utils/recurrence.ts` | `interface RecurrenceRuleInput`<br>`interface NormalizeRecurrenceOptions`<br>`interface ComputeFirstOccurrenceOptions`<br>`normalizeRecurrence(input: RecurrenceRuleInput, options: NormalizeRecurrenceOptions): ReminderRecurrence`<br>`computeFirstOccurrenceUtc(recurrence: ReminderRecurrence, options: ComputeFirstOccurrenceOptions): Date`<br>`computeNextOccurrenceUtc(recurrence: ReminderRecurrence, previousRemindAt: Date, now: Date, timeZone: string): Date` |

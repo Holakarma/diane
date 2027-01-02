@@ -287,4 +287,95 @@ describe("ProcessReminderMessageUseCase", () => {
 			},
 		});
 	});
+
+	it("injects active reminders into system instruction on plain messages and executes edit or delete without creating duplicates", async () => {
+		const repo = new InMemoryReminderRepo();
+		const first = await repo.create({
+			userId: "u1",
+			chatId: "chat-1",
+			text: "Созвон с командой",
+			remindAt: new Date("2027-01-03T12:00:00.000Z"),
+			hasTime: true,
+			recurrence: null,
+		});
+		first.createdAt = new Date("2027-01-02T08:00:00.000Z");
+
+		const second = await repo.create({
+			userId: "u1",
+			chatId: "chat-1",
+			text: "Купить молоко",
+			remindAt: new Date("2027-01-02T16:00:00.000Z"),
+			hasTime: true,
+			recurrence: null,
+		});
+		second.createdAt = new Date("2027-01-02T09:00:00.000Z");
+
+		const capturedInstructions: string[] = [];
+
+		// 1) Plain-message edit without reply context
+		const editLlm: LlmToolChatPort = {
+			chatWithTools: async (_userId: string, options: LlmChatWithToolsOptions) => {
+				capturedInstructions.push(options.systemInstruction);
+				await options.executeTool(REMINDER_TOOL_NAMES.UPDATE_REMINDER, {
+					reminder_id: first.id,
+					time: "16:30",
+				});
+				return {
+					text: "Перенёс «Созвон с командой» на 03.01.2027 в 16:30. Подходит?",
+					toolCalls: [],
+				};
+			},
+		};
+
+		const editUseCase = new ProcessReminderMessageUseCase(
+			editLlm,
+			new CreateReminderUseCase(repo),
+			new UpdateReminderUseCase(repo),
+			new ListPendingRemindersUseCase(repo),
+			new CancelReminderUseCase(repo),
+		);
+
+		const editReply = await editUseCase.execute(
+			{ id: "u1", timezone: "Europe/Moscow" },
+			"chat-1",
+			"созвон перенесли на 16:30",
+			{ now: new Date("2027-01-02T09:30:00.000Z") },
+		);
+
+		assert.match(capturedInstructions[0] ?? "", /Действующие \(активные\) напоминания/);
+		assert.match(capturedInstructions[0] ?? "", new RegExp(first.id));
+		assert.match(capturedInstructions[0] ?? "", /Купить молоко.*создано последним/);
+		assert.equal(repo.items.length, 2);
+		assert.equal(repo.items[0]?.remindAt.toISOString(), "2027-01-03T13:30:00.000Z");
+		assert.deepEqual(editReply.affectedReminderIds, [first.id]);
+
+		// 2) Plain-message delete without reply context
+		const deleteLlm: LlmToolChatPort = {
+			chatWithTools: async (_userId: string, options: LlmChatWithToolsOptions) => {
+				capturedInstructions.push(options.systemInstruction);
+				await options.executeTool(REMINDER_TOOL_NAMES.CANCEL_REMINDER, {
+					reminder_id: second.id,
+				});
+				return { text: "Удалил напоминание «Купить молоко».", toolCalls: [] };
+			},
+		};
+
+		const deleteUseCase = new ProcessReminderMessageUseCase(
+			deleteLlm,
+			new CreateReminderUseCase(repo),
+			new UpdateReminderUseCase(repo),
+			new ListPendingRemindersUseCase(repo),
+			new CancelReminderUseCase(repo),
+		);
+
+		const deleteReply = await deleteUseCase.execute(
+			{ id: "u1", timezone: "Europe/Moscow" },
+			"chat-1",
+			"молоко я уже купил, убери",
+			{ now: new Date("2027-01-02T09:35:00.000Z") },
+		);
+
+		assert.equal(repo.items[1]?.status, "CANCELLED");
+		assert.deepEqual(deleteReply.affectedReminderIds, []);
+	});
 });

@@ -56,27 +56,35 @@ const makeLinkedReminder = (): ReminderEntity => ({
 
 const createFakeReminderFacade = (
 	reply: ReminderAssistantReply,
-	linkedByMessage: Record<string, ReminderEntity[]> = {},
+	options?: {
+		linkedByMessage?: Record<string, ReminderEntity[]>;
+		pendingReminders?: ReminderEntity[];
+	},
 ) => {
 	const calls: ReminderCall[] = [];
+	let listPendingCalls = 0;
 	const facade = {
+		listPending: async (): Promise<ReminderEntity[]> => {
+			listPendingCalls++;
+			return options?.pendingReminders ?? [];
+		},
 		findByMessage: async (
 			_userId: string,
 			_chatId: string,
 			messageId: string,
-		): Promise<ReminderEntity[]> => linkedByMessage[messageId] ?? [],
+		): Promise<ReminderEntity[]> => options?.linkedByMessage?.[messageId] ?? [],
 		processMessage: async (
 			user: ReminderUserContext,
 			chatId: string,
 			message: string,
-			options?: ProcessReminderMessageOptions,
+			callOptions?: ProcessReminderMessageOptions,
 		): Promise<ReminderAssistantReply> => {
-			calls.push({ user, chatId, message, options });
+			calls.push({ user, chatId, message, options: callOptions });
 			return reply;
 		},
 	} as unknown as ReminderFacade;
 
-	return { facade, calls };
+	return { facade, calls, getListPendingCalls: () => listPendingCalls };
 };
 
 const testUser: ReminderUserContext = { id: "u1", timezone: "Europe/Moscow" };
@@ -147,8 +155,43 @@ describe("ProcessChatMessageUseCase", () => {
 			user: testUser,
 			chatId: "chat-1",
 			message: vagueMessage,
-			options: { now: fixedNow, replyContext: undefined },
+			options: { now: fixedNow, replyContext: undefined, activeReminders: [] },
 		});
+	});
+
+	it("provides active reminders to controller and forwards them to reminder agent for plain-message edits/deletes", async () => {
+		const fakeLlm = new FakeLlmTextGenerationPort([{ text: '{"intent":"reminder"}' }]);
+		const active = [makeLinkedReminder()];
+		const reminder = createFakeReminderFacade(
+			{
+				hasApiKey: true,
+				text: "Перенёс «Купить молоко» на завтра в 10:00. Подходит?",
+				affectedReminderIds: ["rem-linked-1"],
+			},
+			{ pendingReminders: active },
+		);
+		const useCase = new ProcessChatMessageUseCase(
+			new ClassifyChatIntentUseCase(fakeLlm),
+			fakeLlm,
+			reminder.facade,
+		);
+
+		const result = await useCase.execute(
+			testUser,
+			"chat-1",
+			"молоко лучше перенести на завтра в 10 утра",
+			{ now: fixedNow },
+		);
+
+		assert.deepEqual(result, {
+			hasApiKey: true,
+			intent: "reminder",
+			text: "Перенёс «Купить молоко» на завтра в 10:00. Подходит?",
+			affectedReminderIds: ["rem-linked-1"],
+		});
+		assert.equal(reminder.getListPendingCalls(), 1);
+		assert.match(fakeLlm.calls[0]?.options.systemInstruction ?? "", /Купить молоко/);
+		assert.deepEqual(reminder.calls[0]?.options?.activeReminders, active);
 	});
 
 	it("fast-paths replies to linked reminder messages directly to reminder agent without calling classifier", async () => {
@@ -160,7 +203,7 @@ describe("ProcessChatMessageUseCase", () => {
 				text: "Перенёс напоминание на 21:00. Подходит?",
 				affectedReminderIds: [linked.id],
 			},
-			{ "777": [linked] },
+			{ linkedByMessage: { "777": [linked] } },
 		);
 		const useCase = new ProcessChatMessageUseCase(
 			new ClassifyChatIntentUseCase(fakeLlm),

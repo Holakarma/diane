@@ -75,11 +75,15 @@ export class ProcessReminderMessageUseCase {
 	): Promise<ReminderAssistantReply> {
 		const now = options?.now ?? new Date();
 		const timezone = normalizeTimeZone(user.timezone);
-		const systemInstruction = buildReminderSystemInstruction(
-			now,
-			timezone,
-			options?.replyContext,
-		);
+		const hasLinkedReminders = Boolean(options?.replyContext?.linkedReminders?.length);
+		const activeReminders = hasLinkedReminders
+			? undefined
+			: (options?.activeReminders ??
+				(await this.listPendingRemindersUseCase.execute(user.id)));
+		const systemInstruction = buildReminderSystemInstruction(now, timezone, {
+			replyContext: options?.replyContext,
+			activeReminders,
+		});
 		const createdOrUpdatedIds = new Set<string>();
 		const cancelledIds = new Set<string>();
 

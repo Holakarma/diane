@@ -1,4 +1,4 @@
-import { RecurrenceFrequency, ReminderReplyContext } from "../../domain";
+import { RecurrenceFrequency, ReminderEntity, ReminderReplyContext } from "../../domain";
 
 export type ReminderScheduleMode = "ONE_TIME" | "RECURRING";
 
@@ -41,6 +41,7 @@ export interface ReminderUserContext {
 export interface ProcessReminderMessageOptions {
 	now?: Date;
 	replyContext?: ReminderReplyContext;
+	activeReminders?: ReminderEntity[];
 }
 
 export interface ReminderAssistantReply {
