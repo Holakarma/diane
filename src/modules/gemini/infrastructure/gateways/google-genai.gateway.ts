@@ -3,13 +3,15 @@ import { Injectable, Logger } from "@nestjs/common";
 import {
 	LlmChatWithToolsOptions,
 	LlmChatWithToolsResult,
+	LlmTextGenerationOptions,
+	LlmTextGenerationResult,
 	LlmToolCallRecord,
 	LlmToolExecutor,
 } from "@/shared";
 import {
-	DEFAULT_ASK_MAX_TOKENS,
 	DEFAULT_GEMINI_MODEL,
 	DEFAULT_MAX_TOOL_ROUNDS,
+	DEFAULT_TEXT_GENERATION_MAX_TOKENS,
 	DEFAULT_TOOL_CHAT_MAX_TOKENS,
 } from "../../constants";
 import {
@@ -27,20 +29,36 @@ import {
 export class GoogleGenAiGateway extends GeminiLlmGateway {
 	private readonly logger = new Logger(GoogleGenAiGateway.name);
 
-	async ask(connection: GeminiConnectionConfig, question: string): Promise<string | null> {
+	async generateText(
+		connection: GeminiConnectionConfig,
+		options: LlmTextGenerationOptions,
+	): Promise<LlmTextGenerationResult> {
 		const gemini = this.createClient(connection);
+		const maxOutputTokens = options.maxOutputTokens ?? DEFAULT_TEXT_GENERATION_MAX_TOKENS;
 		const response = await this.callSdk(() =>
 			gemini.interactions.create({
 				model: DEFAULT_GEMINI_MODEL,
-				input: question,
+				...(options.systemInstruction
+					? { system_instruction: options.systemInstruction }
+					: {}),
+				input: options.input,
+				...(options.responseSchema
+					? {
+							response_format: {
+								type: "text" as const,
+								mime_type: "application/json" as const,
+								schema: options.responseSchema,
+							},
+						}
+					: {}),
 				generation_config: {
 					thinking_level: "minimal",
-					max_output_tokens: DEFAULT_ASK_MAX_TOKENS,
+					max_output_tokens: maxOutputTokens,
 				},
 			}),
 		);
 
-		return response.output_text ?? null;
+		return { text: response.output_text?.trim() ?? "" };
 	}
 
 	async chatWithTools(

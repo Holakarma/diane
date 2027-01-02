@@ -211,4 +211,102 @@ describe("PrismaReminderRepository", () => {
 			},
 		});
 	});
+
+	it("atomically updates only user-owned PENDING reminders via updatePending", async () => {
+		const capturedArgs: Array<{ where: unknown; data: unknown }> = [];
+		const newRemindAt = new Date("2027-01-06T07:00:00.000Z");
+		const prismaMock = {
+			reminder: {
+				updateManyAndReturn: async (args: {
+					where: unknown;
+					data: Record<string, unknown>;
+				}) => {
+					capturedArgs.push(args);
+					return [
+						{
+							id: "rem-1",
+							userId: "u1",
+							chatId: "chat-1",
+							...args.data,
+							status: "PENDING",
+							sentAt: null,
+							createdAt: newRemindAt,
+							updatedAt: newRemindAt,
+						},
+					];
+				},
+			},
+		} as unknown as PrismaService;
+
+		const repo = new PrismaReminderRepository(prismaMock);
+		const updated = await repo.updatePending({
+			reminderId: "rem-1",
+			userId: "u1",
+			text: "Обновлённое",
+			remindAt: newRemindAt,
+			hasTime: true,
+			recurrence: null,
+		});
+
+		assert.ok(updated);
+		assert.equal(updated.text, "Обновлённое");
+		assert.deepEqual(capturedArgs[0]?.where, { id: "rem-1", userId: "u1", status: "PENDING" });
+	});
+
+	it("links only user-owned reminders to a Telegram message and enforces tenant isolation on lookup", async () => {
+		const createdLinks: unknown[] = [];
+		const lookupWheres: unknown[] = [];
+		const remindAt = new Date("2027-01-05T10:00:00.000Z");
+		const prismaMock = {
+			reminder: { findMany: async () => [{ id: "rem-1" }] },
+			reminderMessage: {
+				createMany: async (args: { data: unknown[]; skipDuplicates: boolean }) => {
+					createdLinks.push(args);
+					return { count: args.data.length };
+				},
+				findMany: async (args: { where: unknown }) => {
+					lookupWheres.push(args.where);
+					return [
+						{
+							reminder: {
+								id: "rem-1",
+								userId: "u1",
+								chatId: "chat-1",
+								text: "Купить молоко",
+								remindAt,
+								nextAttemptAt: remindAt,
+								hasTime: true,
+								recurrenceFrequency: null,
+								recurrenceInterval: null,
+								recurrenceDaysOfWeek: [],
+								recurrenceDayOfMonth: null,
+								recurrenceMonth: null,
+								recurrenceTime: null,
+								status: "PENDING",
+								attempts: 0,
+								lockedAt: null,
+								error: null,
+								sentAt: null,
+								createdAt: remindAt,
+								updatedAt: remindAt,
+							},
+						},
+					];
+				},
+			},
+		} as unknown as PrismaService;
+
+		const repo = new PrismaReminderRepository(prismaMock);
+		await repo.linkMessage("u1", "chat-1", "42", ["rem-1", "rem-foreign", "rem-1"]);
+
+		assert.deepEqual(createdLinks[0], {
+			data: [{ reminderId: "rem-1", userId: "u1", chatId: "chat-1", messageId: "42" }],
+			skipDuplicates: true,
+		});
+
+		const linked = await repo.findByMessage("u1", "chat-1", "42");
+		assert.deepEqual(lookupWheres[0], { userId: "u1", chatId: "chat-1", messageId: "42" });
+		assert.equal(linked.length, 1);
+		assert.equal(linked[0]?.id, "rem-1");
+	});
 });

@@ -72,6 +72,16 @@ class EndToEndReminderRepo extends ReminderRepository {
 		return entity;
 	}
 
+	async updatePending(): Promise<ReminderEntity | null> {
+		return null;
+	}
+
+	async linkMessage(): Promise<void> {}
+
+	async findByMessage(): Promise<ReminderEntity[]> {
+		return [];
+	}
+
 	async listPending(userId: string): Promise<ReminderEntity[]> {
 		return this.items.filter((item) => item.userId === userId && item.status === "PENDING");
 	}

@@ -1,9 +1,9 @@
 import { Module } from "@nestjs/common";
-import { LlmToolChatPort } from "@/shared";
+import { LlmTextGenerationPort, LlmToolChatPort } from "@/shared";
 import {
-	AskGeminiUseCase,
 	ChatWithToolsUseCase,
 	ConnectGeminiUseCase,
+	GenerateTextUseCase,
 	GetGeminiConfigUseCase,
 	SetGeminiProxyEnabledUseCase,
 	UpdateGeminiProxyUrlUseCase,
@@ -11,6 +11,7 @@ import {
 import { GeminiConfigRepository, GeminiLlmGateway } from "./domain";
 import { GeminiFacade } from "./gemini.facade";
 import {
+	GeminiLlmTextGenerationAdapter,
 	GeminiLlmToolChatAdapter,
 	GoogleGenAiGateway,
 	PrismaGeminiConfigRepository,
@@ -24,11 +25,12 @@ import {
 		ConnectGeminiUseCase,
 		UpdateGeminiProxyUrlUseCase,
 		SetGeminiProxyEnabledUseCase,
-		AskGeminiUseCase,
+		GenerateTextUseCase,
 		ChatWithToolsUseCase,
+		{ provide: LlmTextGenerationPort, useClass: GeminiLlmTextGenerationAdapter },
 		{ provide: LlmToolChatPort, useClass: GeminiLlmToolChatAdapter },
 		GeminiFacade,
 	],
-	exports: [GeminiFacade, LlmToolChatPort],
+	exports: [GeminiFacade, LlmTextGenerationPort, LlmToolChatPort],
 })
 export class GeminiModule {}

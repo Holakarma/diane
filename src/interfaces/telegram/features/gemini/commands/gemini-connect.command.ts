@@ -44,7 +44,7 @@ export class GeminiConnectCommand {
 					: `\n• Адрес прокси сохранён: ${proxyUrl}\nЧтобы включить проксирование: /gemini_proxy on`
 				: "";
 			await ctx.reply(
-				`✅ Gemini API ключ сохранён!${proxyNote}\n\nТеперь вы можете задавать вопросы через /ask <вопрос> или просто писать в чат для работы с напоминаниями.`,
+				`✅ Gemini API ключ сохранён!${proxyNote}\n\nТеперь вы можете просто писать в чат — задавать вопросы или управлять напоминаниями.`,
 			);
 		} catch (error) {
 			const reason = error instanceof Error ? error.message : "неизвестная ошибка.";

@@ -4,6 +4,8 @@ import {
 	CancelReminderUseCase,
 	CreateReminderUseCase,
 	DispatchDueRemindersUseCase,
+	FindRemindersByMessageUseCase,
+	LinkReminderMessageUseCase,
 	ListFailedRemindersUseCase,
 	ListPendingRemindersUseCase,
 	MarkReminderSentUseCase,
@@ -11,6 +13,7 @@ import {
 	RecordReminderDeliveryFailureUseCase,
 	RecoverStuckRemindersUseCase,
 	RetryFailedRemindersUseCase,
+	UpdateReminderUseCase,
 } from "./application";
 import { ReminderRepository } from "./domain";
 import {
@@ -25,10 +28,13 @@ import { ReminderFacade } from "./reminder.facade";
 	providers: [
 		{ provide: ReminderRepository, useClass: PrismaReminderRepository },
 		CreateReminderUseCase,
+		UpdateReminderUseCase,
 		ListPendingRemindersUseCase,
 		ListFailedRemindersUseCase,
 		CancelReminderUseCase,
 		RetryFailedRemindersUseCase,
+		LinkReminderMessageUseCase,
+		FindRemindersByMessageUseCase,
 		MarkReminderSentUseCase,
 		RecordReminderDeliveryFailureUseCase,
 		RecoverStuckRemindersUseCase,

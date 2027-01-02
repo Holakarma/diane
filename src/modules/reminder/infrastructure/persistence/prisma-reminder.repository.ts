@@ -18,6 +18,7 @@ import {
 	ReminderStatus,
 	RescheduleRecurringReminderRecord,
 	ScheduleReminderRetryRecord,
+	UpdateReminderRecord,
 } from "../../domain";
 
 interface RecurrenceColumns {
@@ -28,6 +29,15 @@ interface RecurrenceColumns {
 	recurrenceMonth: number | null;
 	recurrenceTime: string | null;
 }
+
+const buildRecurrenceColumns = (recurrence: ReminderRecurrence | null) => ({
+	recurrenceFrequency: recurrence ? (recurrence.frequency as PrismaRecurrenceFrequency) : null,
+	recurrenceInterval: recurrence ? recurrence.interval : null,
+	recurrenceDaysOfWeek: recurrence ? recurrence.daysOfWeek : [],
+	recurrenceDayOfMonth: recurrence ? recurrence.dayOfMonth : null,
+	recurrenceMonth: recurrence ? recurrence.month : null,
+	recurrenceTime: recurrence ? recurrence.time : null,
+});
 
 interface ClaimedReminderRow extends RecurrenceColumns {
 	id: string;
@@ -85,7 +95,6 @@ export class PrismaReminderRepository extends ReminderRepository {
 	}
 
 	async create(data: CreateReminderRecord): Promise<ReminderEntity> {
-		const recurrence = data.recurrence ?? null;
 		const record = await this.prisma.reminder.create({
 			data: {
 				userId: data.userId,
@@ -94,14 +103,7 @@ export class PrismaReminderRepository extends ReminderRepository {
 				remindAt: data.remindAt,
 				nextAttemptAt: data.remindAt,
 				hasTime: data.hasTime,
-				recurrenceFrequency: recurrence
-					? (recurrence.frequency as PrismaRecurrenceFrequency)
-					: null,
-				recurrenceInterval: recurrence ? recurrence.interval : null,
-				recurrenceDaysOfWeek: recurrence ? recurrence.daysOfWeek : [],
-				recurrenceDayOfMonth: recurrence ? recurrence.dayOfMonth : null,
-				recurrenceMonth: recurrence ? recurrence.month : null,
-				recurrenceTime: recurrence ? recurrence.time : null,
+				...buildRecurrenceColumns(data.recurrence ?? null),
 				status: PrismaReminderStatus.PENDING,
 				attempts: 0,
 				lockedAt: null,
@@ -109,6 +111,68 @@ export class PrismaReminderRepository extends ReminderRepository {
 		});
 
 		return this.toEntity(record);
+	}
+
+	async updatePending(data: UpdateReminderRecord): Promise<ReminderEntity | null> {
+		const records = await this.prisma.reminder.updateManyAndReturn({
+			where: {
+				id: data.reminderId,
+				userId: data.userId,
+				status: PrismaReminderStatus.PENDING,
+			},
+			data: {
+				text: data.text,
+				remindAt: data.remindAt,
+				nextAttemptAt: data.remindAt,
+				hasTime: data.hasTime,
+				...buildRecurrenceColumns(data.recurrence),
+				attempts: 0,
+				lockedAt: null,
+				error: null,
+			},
+		});
+
+		const updated = records[0];
+		return updated ? this.toEntity(updated) : null;
+	}
+
+	async linkMessage(
+		userId: string,
+		chatId: string,
+		messageId: string,
+		reminderIds: string[],
+	): Promise<void> {
+		const uniqueIds = Array.from(new Set(reminderIds));
+		if (uniqueIds.length === 0) {
+			return;
+		}
+
+		const ownedReminders = await this.prisma.reminder.findMany({
+			where: { id: { in: uniqueIds }, userId, chatId },
+			select: { id: true },
+		});
+		if (ownedReminders.length === 0) {
+			return;
+		}
+
+		await this.prisma.reminderMessage.createMany({
+			data: ownedReminders.map(({ id }) => ({ reminderId: id, userId, chatId, messageId })),
+			skipDuplicates: true,
+		});
+	}
+
+	async findByMessage(
+		userId: string,
+		chatId: string,
+		messageId: string,
+	): Promise<ReminderEntity[]> {
+		const links = await this.prisma.reminderMessage.findMany({
+			where: { userId, chatId, messageId },
+			include: { reminder: true },
+			orderBy: { createdAt: "asc" },
+		});
+
+		return links.map((link) => this.toEntity(link.reminder));
 	}
 
 	async listPending(userId: string): Promise<ReminderEntity[]> {

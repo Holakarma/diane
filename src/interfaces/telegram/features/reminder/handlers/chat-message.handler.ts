@@ -1,5 +1,6 @@
 import { Logger } from "@nestjs/common";
 import { Ctx, On, Update } from "nestjs-telegraf";
+import { AssistantFacade, ChatReplyContext } from "@/modules/assistant";
 import { GeminiFacade, GeminiLocationUnsupportedError } from "@/modules/gemini";
 import { ReminderFacade } from "@/modules/reminder";
 import { UserEntity } from "@/modules/user";
@@ -16,6 +17,7 @@ export class ChatMessageHandler {
 	private readonly logger = new Logger(ChatMessageHandler.name);
 
 	constructor(
+		private readonly assistantFacade: AssistantFacade,
 		private readonly reminderFacade: ReminderFacade,
 		private readonly geminiFacade: GeminiFacade,
 	) {}
@@ -42,9 +44,28 @@ export class ChatMessageHandler {
 			// Ignore chat action failures.
 		}
 
+		const replyContext = this.extractReplyContext(ctx);
+
 		try {
-			const reply = await this.reminderFacade.processMessage(user, chatId, text);
-			await ctx.reply(reply.text);
+			const reply = await this.assistantFacade.processMessage(user, chatId, text, {
+				replyContext,
+			});
+			if (!reply.hasApiKey) {
+				await ctx.reply(
+					"⚠️ Сначала подключите Gemini API:\n/gemini_connect <api_key> [proxy_url]",
+				);
+				return;
+			}
+
+			const sentMessage = await ctx.reply(reply.text || "❌ Gemini вернул пустой ответ.");
+			if (reply.affectedReminderIds.length > 0 && sentMessage?.message_id) {
+				await this.linkReminderMessageSafe(
+					user.id,
+					chatId,
+					sentMessage.message_id.toString(),
+					reply.affectedReminderIds,
+				);
+			}
 		} catch (error) {
 			const reason = error instanceof Error ? error.message : String(error);
 			this.logger.error(`Failed to process message for user ${user.id}: ${reason}`);
@@ -56,6 +77,38 @@ export class ChatMessageHandler {
 			}
 
 			await ctx.reply("❌ Не удалось обработать сообщение. Попробуйте позже.");
+		}
+	}
+
+	private extractReplyContext(ctx: TextMessageContext): ChatReplyContext | undefined {
+		const reply = ctx.message.reply_to_message;
+		if (!reply) {
+			return undefined;
+		}
+
+		const replyText =
+			"text" in reply && typeof reply.text === "string"
+				? reply.text
+				: "caption" in reply && typeof reply.caption === "string"
+					? reply.caption
+					: null;
+
+		return { replyToMessageId: reply.message_id.toString(), replyToMessageText: replyText };
+	}
+
+	private async linkReminderMessageSafe(
+		userId: string,
+		chatId: string,
+		messageId: string,
+		reminderIds: string[],
+	): Promise<void> {
+		try {
+			await this.reminderFacade.linkMessage(userId, chatId, messageId, reminderIds);
+		} catch (error) {
+			const reason = error instanceof Error ? error.message : String(error);
+			this.logger.warn(
+				`Failed to link reminder message ${messageId} for user ${userId}: ${reason}`,
+			);
 		}
 	}
 

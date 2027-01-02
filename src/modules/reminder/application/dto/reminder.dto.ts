@@ -1,4 +1,6 @@
-import { RecurrenceFrequency } from "../../domain";
+import { RecurrenceFrequency, ReminderReplyContext } from "../../domain";
+
+export type ReminderScheduleMode = "ONE_TIME" | "RECURRING";
 
 export interface CreateReminderRecurrenceInput {
 	frequency: RecurrenceFrequency;
@@ -19,14 +21,32 @@ export interface CreateReminderInput {
 	now?: Date;
 }
 
+export interface UpdateReminderInput {
+	userId: string;
+	reminderId: string;
+	text?: string;
+	mode?: ReminderScheduleMode;
+	date?: string | null;
+	time?: string | null;
+	timezone?: string | null;
+	recurrence?: CreateReminderRecurrenceInput | null;
+	now?: Date;
+}
+
 export interface ReminderUserContext {
 	id: string;
 	timezone: string;
 }
 
+export interface ProcessReminderMessageOptions {
+	now?: Date;
+	replyContext?: ReminderReplyContext;
+}
+
 export interface ReminderAssistantReply {
 	hasApiKey: boolean;
 	text: string;
+	affectedReminderIds: string[];
 }
 
 export interface RecordReminderFailureInput {

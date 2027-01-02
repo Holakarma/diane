@@ -1,8 +1,11 @@
 export type {
 	CreateReminderInput,
 	CreateReminderRecurrenceInput,
+	ProcessReminderMessageOptions,
 	ReminderAssistantReply,
+	ReminderScheduleMode,
 	ReminderUserContext,
+	UpdateReminderInput,
 } from "./application";
 export {
 	REMINDER_DELAY_NOTICE_THRESHOLD_MS,
@@ -17,6 +20,7 @@ export {
 	ReminderDueEvent,
 	type ReminderEntity,
 	type ReminderRecurrence,
+	type ReminderReplyContext,
 	type ReminderStatus,
 } from "./domain";
 export { ReminderFacade } from "./reminder.facade";

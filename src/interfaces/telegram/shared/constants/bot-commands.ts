@@ -24,12 +24,6 @@ export const TELEGRAM_BOT_COMMANDS: readonly TelegramBotCommandDefinition[] = [
 		helpDescription: "активные и неудачные напоминания (с retry — повторить неудачные)",
 	},
 	{
-		command: "ask",
-		args: "<вопрос>",
-		menuDescription: "Задать вопрос Gemini",
-		helpDescription: "задать одиночный вопрос Gemini",
-	},
-	{
 		command: "gemini_connect",
 		args: "<api_key> [proxy_url]",
 		menuDescription: "Подключить Gemini API ключ",

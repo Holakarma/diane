@@ -4,6 +4,7 @@ import { EventEmitterModule } from "@nestjs/event-emitter";
 import { ScheduleModule } from "@nestjs/schedule";
 import { PrismaModule } from "@/infrastructure";
 import { TelegramModule } from "@/interfaces/telegram";
+import { AssistantModule } from "@/modules/assistant";
 import { GeminiModule } from "@/modules/gemini";
 import { ReminderModule } from "@/modules/reminder";
 import { S3Module } from "@/modules/s3";
@@ -19,6 +20,7 @@ import { UserModule } from "@/modules/user";
 		S3Module,
 		GeminiModule,
 		ReminderModule,
+		AssistantModule,
 		TelegramModule,
 	],
 })

@@ -1,4 +1,9 @@
-import { LlmChatWithToolsOptions, LlmChatWithToolsResult } from "@/shared";
+import {
+	LlmChatWithToolsOptions,
+	LlmChatWithToolsResult,
+	LlmTextGenerationOptions,
+	LlmTextGenerationResult,
+} from "@/shared";
 
 export interface GeminiConnectionConfig {
 	apiKey: string;
@@ -7,7 +12,10 @@ export interface GeminiConnectionConfig {
 }
 
 export abstract class GeminiLlmGateway {
-	abstract ask(connection: GeminiConnectionConfig, question: string): Promise<string | null>;
+	abstract generateText(
+		connection: GeminiConnectionConfig,
+		options: LlmTextGenerationOptions,
+	): Promise<LlmTextGenerationResult>;
 	abstract chatWithTools(
 		connection: GeminiConnectionConfig,
 		options: LlmChatWithToolsOptions,

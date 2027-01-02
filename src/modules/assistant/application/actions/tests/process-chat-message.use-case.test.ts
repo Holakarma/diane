@@ -1,0 +1,300 @@
+import * as assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+	ProcessReminderMessageOptions,
+	ReminderAssistantReply,
+	ReminderEntity,
+	ReminderFacade,
+	ReminderUserContext,
+} from "@/modules/reminder";
+import { LlmTextGenerationOptions, LlmTextGenerationPort, LlmTextGenerationResult } from "@/shared";
+import { ClassifyChatIntentUseCase } from "../classify-chat-intent.use-case";
+import { ProcessChatMessageUseCase } from "../process-chat-message.use-case";
+
+class FakeLlmTextGenerationPort extends LlmTextGenerationPort {
+	public readonly calls: Array<{ userId: string; options: LlmTextGenerationOptions }> = [];
+	private readonly responses: Array<LlmTextGenerationResult | null>;
+
+	constructor(responses: Array<LlmTextGenerationResult | null>) {
+		super();
+		this.responses = [...responses];
+	}
+
+	async generateText(
+		userId: string,
+		options: LlmTextGenerationOptions,
+	): Promise<LlmTextGenerationResult | null> {
+		this.calls.push({ userId, options });
+		return this.responses.shift() ?? null;
+	}
+}
+
+interface ReminderCall {
+	user: ReminderUserContext;
+	chatId: string;
+	message: string;
+	options?: ProcessReminderMessageOptions;
+}
+
+const makeLinkedReminder = (): ReminderEntity => ({
+	id: "rem-linked-1",
+	userId: "u1",
+	chatId: "chat-1",
+	text: "Купить молоко",
+	remindAt: new Date("2027-01-02T16:00:00.000Z"),
+	nextAttemptAt: new Date("2027-01-02T16:00:00.000Z"),
+	hasTime: true,
+	recurrence: null,
+	status: "PENDING",
+	attempts: 0,
+	lockedAt: null,
+	error: null,
+	sentAt: null,
+	createdAt: new Date("2027-01-02T09:00:00.000Z"),
+	updatedAt: new Date("2027-01-02T09:00:00.000Z"),
+});
+
+const createFakeReminderFacade = (
+	reply: ReminderAssistantReply,
+	linkedByMessage: Record<string, ReminderEntity[]> = {},
+) => {
+	const calls: ReminderCall[] = [];
+	const facade = {
+		findByMessage: async (
+			_userId: string,
+			_chatId: string,
+			messageId: string,
+		): Promise<ReminderEntity[]> => linkedByMessage[messageId] ?? [],
+		processMessage: async (
+			user: ReminderUserContext,
+			chatId: string,
+			message: string,
+			options?: ProcessReminderMessageOptions,
+		): Promise<ReminderAssistantReply> => {
+			calls.push({ user, chatId, message, options });
+			return reply;
+		},
+	} as unknown as ReminderFacade;
+
+	return { facade, calls };
+};
+
+const testUser: ReminderUserContext = { id: "u1", timezone: "Europe/Moscow" };
+const fixedNow = new Date("2027-01-02T09:00:00.000Z");
+
+describe("ProcessChatMessageUseCase", () => {
+	it("routes simple questions to direct text generation without calling reminder agent", async () => {
+		const fakeLlm = new FakeLlmTextGenerationPort([
+			{ text: '{"intent":"question"}' },
+			{ text: "В Солнечной системе 8 планет." },
+		]);
+		const reminder = createFakeReminderFacade({
+			hasApiKey: true,
+			text: "unexpected",
+			affectedReminderIds: [],
+		});
+		const useCase = new ProcessChatMessageUseCase(
+			new ClassifyChatIntentUseCase(fakeLlm),
+			fakeLlm,
+			reminder.facade,
+		);
+
+		const result = await useCase.execute(
+			testUser,
+			"chat-1",
+			"Сколько планет в Солнечной системе?",
+			{ now: fixedNow },
+		);
+
+		assert.deepEqual(result, {
+			hasApiKey: true,
+			intent: "question",
+			text: "В Солнечной системе 8 планет.",
+			affectedReminderIds: [],
+		});
+		assert.equal(reminder.calls.length, 0);
+		assert.equal(fakeLlm.calls.length, 2);
+		assert.ok(fakeLlm.calls[0].options.responseSchema);
+		assert.equal(fakeLlm.calls[1].options.responseSchema, undefined);
+		assert.equal(fakeLlm.calls[1].options.input, "Сколько планет в Солнечной системе?");
+	});
+
+	it("routes reminder requests (including vague/muddled ones) to reminder agent and returns affectedReminderIds", async () => {
+		const fakeLlm = new FakeLlmTextGenerationPort([{ text: '{"intent":"reminder"}' }]);
+		const reminder = createFakeReminderFacade({
+			hasApiKey: true,
+			text: "Поставил разовое напоминание на 02.01.2027 в 19:00. Подходит?",
+			affectedReminderIds: ["rem-1"],
+		});
+		const useCase = new ProcessChatMessageUseCase(
+			new ClassifyChatIntentUseCase(fakeLlm),
+			fakeLlm,
+			reminder.facade,
+		);
+
+		const vagueMessage = "надо не забыть сходить на почту, ну там на днях или когда-нибудь";
+		const result = await useCase.execute(testUser, "chat-1", vagueMessage, { now: fixedNow });
+
+		assert.deepEqual(result, {
+			hasApiKey: true,
+			intent: "reminder",
+			text: "Поставил разовое напоминание на 02.01.2027 в 19:00. Подходит?",
+			affectedReminderIds: ["rem-1"],
+		});
+		assert.equal(fakeLlm.calls.length, 1);
+		assert.equal(reminder.calls.length, 1);
+		assert.deepEqual(reminder.calls[0], {
+			user: testUser,
+			chatId: "chat-1",
+			message: vagueMessage,
+			options: { now: fixedNow, replyContext: undefined },
+		});
+	});
+
+	it("fast-paths replies to linked reminder messages directly to reminder agent without calling classifier", async () => {
+		const fakeLlm = new FakeLlmTextGenerationPort([]);
+		const linked = makeLinkedReminder();
+		const reminder = createFakeReminderFacade(
+			{
+				hasApiKey: true,
+				text: "Перенёс напоминание на 21:00. Подходит?",
+				affectedReminderIds: [linked.id],
+			},
+			{ "777": [linked] },
+		);
+		const useCase = new ProcessChatMessageUseCase(
+			new ClassifyChatIntentUseCase(fakeLlm),
+			fakeLlm,
+			reminder.facade,
+		);
+
+		const result = await useCase.execute(testUser, "chat-1", "лучше в 21:00", {
+			now: fixedNow,
+			replyContext: {
+				replyToMessageId: "777",
+				replyToMessageText: "Поставил напоминание на 19:00. Подходит?",
+			},
+		});
+
+		assert.deepEqual(result, {
+			hasApiKey: true,
+			intent: "reminder",
+			text: "Перенёс напоминание на 21:00. Подходит?",
+			affectedReminderIds: ["rem-linked-1"],
+		});
+		assert.equal(fakeLlm.calls.length, 0);
+		assert.equal(reminder.calls.length, 1);
+		assert.deepEqual(reminder.calls[0]?.options?.replyContext?.linkedReminders, [linked]);
+	});
+
+	it("passes quoted text to classifier and Q&A model when replying to a non-reminder message", async () => {
+		const fakeLlm = new FakeLlmTextGenerationPort([
+			{ text: '{"intent":"question"}' },
+			{ text: "Подробнее про второй пункт..." },
+		]);
+		const reminder = createFakeReminderFacade({
+			hasApiKey: true,
+			text: "unexpected",
+			affectedReminderIds: [],
+		});
+		const useCase = new ProcessChatMessageUseCase(
+			new ClassifyChatIntentUseCase(fakeLlm),
+			fakeLlm,
+			reminder.facade,
+		);
+
+		const result = await useCase.execute(testUser, "chat-1", "Расскажи подробнее про второй", {
+			now: fixedNow,
+			replyContext: { replyToMessageId: "555", replyToMessageText: "1. REST 2. GraphQL" },
+		});
+
+		assert.equal(result.intent, "question");
+		assert.equal(reminder.calls.length, 0);
+		assert.match(fakeLlm.calls[0]?.options.input ?? "", /1\. REST 2\. GraphQL/);
+		assert.match(fakeLlm.calls[1]?.options.input ?? "", /1\. REST 2\. GraphQL/);
+	});
+
+	it("falls back safely to reminder agent when classifier output is unparseable or empty", async () => {
+		const fakeLlm = new FakeLlmTextGenerationPort([
+			{ text: "не уверен, возможно напоминание" },
+		]);
+		const reminder = createFakeReminderFacade({
+			hasApiKey: true,
+			text: "Поставил напоминание. Подходит?",
+			affectedReminderIds: ["rem-2"],
+		});
+		const useCase = new ProcessChatMessageUseCase(
+			new ClassifyChatIntentUseCase(fakeLlm),
+			fakeLlm,
+			reminder.facade,
+		);
+
+		const result = await useCase.execute(
+			testUser,
+			"chat-1",
+			"напомни про отчёт когда-нибудь потом",
+			{ now: fixedNow },
+		);
+
+		assert.deepEqual(result, {
+			hasApiKey: true,
+			intent: "reminder",
+			text: "Поставил напоминание. Подходит?",
+			affectedReminderIds: ["rem-2"],
+		});
+		assert.equal(fakeLlm.calls.length, 1);
+		assert.equal(reminder.calls.length, 1);
+	});
+
+	it("short-circuits with hasApiKey=false when user has no Gemini API key", async () => {
+		const fakeLlm = new FakeLlmTextGenerationPort([null]);
+		const reminder = createFakeReminderFacade({
+			hasApiKey: true,
+			text: "unexpected",
+			affectedReminderIds: [],
+		});
+		const useCase = new ProcessChatMessageUseCase(
+			new ClassifyChatIntentUseCase(fakeLlm),
+			fakeLlm,
+			reminder.facade,
+		);
+
+		const result = await useCase.execute(testUser, "chat-1", "Привет", { now: fixedNow });
+
+		assert.deepEqual(result, {
+			hasApiKey: false,
+			intent: null,
+			text: "",
+			affectedReminderIds: [],
+		});
+		assert.equal(fakeLlm.calls.length, 1);
+		assert.equal(reminder.calls.length, 0);
+	});
+
+	it("returns hasApiKey=false if Gemini API key disappears before answering a question", async () => {
+		const fakeLlm = new FakeLlmTextGenerationPort([{ text: '{"intent":"question"}' }, null]);
+		const reminder = createFakeReminderFacade({
+			hasApiKey: true,
+			text: "unexpected",
+			affectedReminderIds: [],
+		});
+		const useCase = new ProcessChatMessageUseCase(
+			new ClassifyChatIntentUseCase(fakeLlm),
+			fakeLlm,
+			reminder.facade,
+		);
+
+		const result = await useCase.execute(testUser, "chat-1", "Что такое Docker?", {
+			now: fixedNow,
+		});
+
+		assert.deepEqual(result, {
+			hasApiKey: false,
+			intent: "question",
+			text: "",
+			affectedReminderIds: [],
+		});
+		assert.equal(fakeLlm.calls.length, 2);
+		assert.equal(reminder.calls.length, 0);
+	});
+});

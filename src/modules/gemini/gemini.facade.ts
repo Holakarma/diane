@@ -1,9 +1,14 @@
 import { Injectable } from "@nestjs/common";
-import { LlmChatWithToolsOptions, LlmChatWithToolsResult } from "@/shared";
 import {
-	AskGeminiUseCase,
+	LlmChatWithToolsOptions,
+	LlmChatWithToolsResult,
+	LlmTextGenerationOptions,
+	LlmTextGenerationResult,
+} from "@/shared";
+import {
 	ChatWithToolsUseCase,
 	ConnectGeminiUseCase,
+	GenerateTextUseCase,
 	GetGeminiConfigUseCase,
 	SetGeminiProxyEnabledResult,
 	SetGeminiProxyEnabledUseCase,
@@ -18,7 +23,7 @@ export class GeminiFacade {
 		private readonly connectGeminiUseCase: ConnectGeminiUseCase,
 		private readonly updateGeminiProxyUrlUseCase: UpdateGeminiProxyUrlUseCase,
 		private readonly setGeminiProxyEnabledUseCase: SetGeminiProxyEnabledUseCase,
-		private readonly askGeminiUseCase: AskGeminiUseCase,
+		private readonly generateTextUseCase: GenerateTextUseCase,
 		private readonly chatWithToolsUseCase: ChatWithToolsUseCase,
 	) {}
 
@@ -38,8 +43,11 @@ export class GeminiFacade {
 		return this.setGeminiProxyEnabledUseCase.execute(userId, enabled);
 	}
 
-	ask(userId: string, question: string): Promise<string | null> {
-		return this.askGeminiUseCase.execute(userId, question);
+	generateText(
+		userId: string,
+		options: LlmTextGenerationOptions,
+	): Promise<LlmTextGenerationResult | null> {
+		return this.generateTextUseCase.execute(userId, options);
 	}
 
 	chatWithTools(

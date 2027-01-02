@@ -1,11 +1,16 @@
 import { Injectable } from "@nestjs/common";
 import { LlmToolChatPort, LlmToolExecutionResult, normalizeTimeZone } from "@/shared";
 import { REMINDER_TOOL_NAMES, REMINDER_TOOLS } from "../../constants";
-import { RecurrenceFrequency } from "../../domain";
+import { RecurrenceFrequency, ReminderEntity } from "../../domain";
 import { buildReminderSystemInstruction } from "../../helpers";
 import { formatRecurrenceSchedule, formatReminderDateTime } from "../../utils";
-import { CancelReminderUseCase, CreateReminderUseCase } from "../commands";
-import { ReminderAssistantReply, ReminderUserContext } from "../dto";
+import { CancelReminderUseCase, CreateReminderUseCase, UpdateReminderUseCase } from "../commands";
+import {
+	ProcessReminderMessageOptions,
+	ReminderAssistantReply,
+	ReminderScheduleMode,
+	ReminderUserContext,
+} from "../dto";
 import { ListPendingRemindersUseCase } from "../queries";
 
 interface ToolExecutionContext {
@@ -14,6 +19,8 @@ interface ToolExecutionContext {
 	timezone: string;
 	now: Date;
 	args: Record<string, unknown>;
+	createdOrUpdatedIds: Set<string>;
+	cancelledIds: Set<string>;
 }
 
 type ToolHandler = (ctx: ToolExecutionContext) => Promise<LlmToolExecutionResult>;
@@ -28,6 +35,17 @@ const readOptionalNumberArray = (value: unknown): number[] | null => {
 	return value.map((item) => (typeof item === "number" ? item : Number.NaN));
 };
 
+const readOptionalMode = (value: unknown): ReminderScheduleMode | undefined => {
+	if (typeof value !== "string") {
+		return undefined;
+	}
+	const normalized = value.trim().toUpperCase();
+	if (normalized === "ONE_TIME" || normalized === "RECURRING") {
+		return normalized;
+	}
+	return undefined;
+};
+
 @Injectable()
 export class ProcessReminderMessageUseCase {
 	private readonly toolHandlers: Record<string, ToolHandler>;
@@ -35,6 +53,7 @@ export class ProcessReminderMessageUseCase {
 	constructor(
 		private readonly llmToolChat: LlmToolChatPort,
 		private readonly createReminderUseCase: CreateReminderUseCase,
+		private readonly updateReminderUseCase: UpdateReminderUseCase,
 		private readonly listPendingRemindersUseCase: ListPendingRemindersUseCase,
 		private readonly cancelReminderUseCase: CancelReminderUseCase,
 	) {
@@ -42,6 +61,7 @@ export class ProcessReminderMessageUseCase {
 			[REMINDER_TOOL_NAMES.CREATE_REMINDER]: (ctx) => this.handleCreateReminder(ctx),
 			[REMINDER_TOOL_NAMES.CREATE_RECURRING_REMINDER]: (ctx) =>
 				this.handleCreateRecurringReminder(ctx),
+			[REMINDER_TOOL_NAMES.UPDATE_REMINDER]: (ctx) => this.handleUpdateReminder(ctx),
 			[REMINDER_TOOL_NAMES.LIST_REMINDERS]: (ctx) => this.handleListReminders(ctx),
 			[REMINDER_TOOL_NAMES.CANCEL_REMINDER]: (ctx) => this.handleCancelReminder(ctx),
 		};
@@ -51,27 +71,70 @@ export class ProcessReminderMessageUseCase {
 		user: ReminderUserContext,
 		chatId: string,
 		message: string,
-		now: Date = new Date(),
+		options?: ProcessReminderMessageOptions,
 	): Promise<ReminderAssistantReply> {
+		const now = options?.now ?? new Date();
 		const timezone = normalizeTimeZone(user.timezone);
-		const systemInstruction = buildReminderSystemInstruction(now, timezone);
+		const systemInstruction = buildReminderSystemInstruction(
+			now,
+			timezone,
+			options?.replyContext,
+		);
+		const createdOrUpdatedIds = new Set<string>();
+		const cancelledIds = new Set<string>();
 
 		const response = await this.llmToolChat.chatWithTools(user.id, {
 			input: message,
 			systemInstruction,
 			tools: REMINDER_TOOLS,
 			executeTool: (name, args) =>
-				this.executeTool(name, { userId: user.id, chatId, timezone, now, args }),
+				this.executeTool(name, {
+					userId: user.id,
+					chatId,
+					timezone,
+					now,
+					args,
+					createdOrUpdatedIds,
+					cancelledIds,
+				}),
 		});
 
 		if (!response) {
 			return {
 				hasApiKey: false,
 				text: "⚠️ Сначала подключите Gemini API:\n/gemini_connect <api_key> [proxy_url]",
+				affectedReminderIds: [],
 			};
 		}
 
-		return { hasApiKey: true, text: response.text || "Готово." };
+		const affectedReminderIds = this.resolveAffectedReminderIds(
+			createdOrUpdatedIds,
+			cancelledIds,
+			options?.replyContext?.linkedReminders,
+		);
+
+		return { hasApiKey: true, text: response.text || "Готово.", affectedReminderIds };
+	}
+
+	private resolveAffectedReminderIds(
+		createdOrUpdatedIds: Set<string>,
+		cancelledIds: Set<string>,
+		linkedReminders?: ReminderEntity[],
+	): string[] {
+		const activeCreatedOrUpdated = Array.from(createdOrUpdatedIds).filter(
+			(id) => !cancelledIds.has(id),
+		);
+		if (activeCreatedOrUpdated.length > 0) {
+			return activeCreatedOrUpdated;
+		}
+
+		if (!linkedReminders?.length) {
+			return [];
+		}
+
+		return linkedReminders
+			.filter((item) => item.status === "PENDING" && !cancelledIds.has(item.id))
+			.map((item) => item.id);
 	}
 
 	private async executeTool(
@@ -99,11 +162,13 @@ export class ProcessReminderMessageUseCase {
 			timezone: ctx.timezone,
 			now: ctx.now,
 		});
+		ctx.createdOrUpdatedIds.add(reminder.id);
 
 		return {
 			result: {
 				id: reminder.id,
 				text: reminder.text,
+				isRecurring: false,
 				scheduledFor: formatReminderDateTime(
 					reminder.remindAt,
 					ctx.timezone,
@@ -141,6 +206,7 @@ export class ProcessReminderMessageUseCase {
 			},
 			now: ctx.now,
 		});
+		ctx.createdOrUpdatedIds.add(reminder.id);
 
 		return {
 			result: {
@@ -155,6 +221,66 @@ export class ProcessReminderMessageUseCase {
 					ctx.timezone,
 					reminder.hasTime,
 				),
+				timezone: ctx.timezone,
+			},
+		};
+	}
+
+	private async handleUpdateReminder(ctx: ToolExecutionContext): Promise<LlmToolExecutionResult> {
+		const reminderId =
+			typeof ctx.args.reminder_id === "string" ? ctx.args.reminder_id.trim() : "";
+		if (!reminderId) {
+			return { result: { error: "Не передан reminder_id." }, isError: true };
+		}
+
+		const frequency =
+			typeof ctx.args.frequency === "string" && ctx.args.frequency.trim()
+				? (ctx.args.frequency.trim() as RecurrenceFrequency)
+				: null;
+
+		const updated = await this.updateReminderUseCase.execute({
+			userId: ctx.userId,
+			reminderId,
+			text: typeof ctx.args.text === "string" ? ctx.args.text : undefined,
+			mode: readOptionalMode(ctx.args.mode),
+			date: typeof ctx.args.date === "string" ? ctx.args.date : undefined,
+			time: typeof ctx.args.time === "string" ? ctx.args.time : undefined,
+			timezone: ctx.timezone,
+			recurrence: frequency
+				? {
+						frequency,
+						interval: readOptionalNumber(ctx.args.interval),
+						daysOfWeek: readOptionalNumberArray(ctx.args.days_of_week),
+						dayOfMonth: readOptionalNumber(ctx.args.day_of_month),
+						month: readOptionalNumber(ctx.args.month),
+					}
+				: undefined,
+			now: ctx.now,
+		});
+
+		if (!updated) {
+			return {
+				result: {
+					error: "Активное напоминание с таким ID не найдено (возможно, оно уже отправлено или отменено).",
+				},
+				isError: true,
+			};
+		}
+
+		ctx.createdOrUpdatedIds.add(updated.id);
+
+		return {
+			result: {
+				id: updated.id,
+				text: updated.text,
+				isRecurring: updated.recurrence !== null,
+				schedule: updated.recurrence ? formatRecurrenceSchedule(updated.recurrence) : null,
+				scheduledFor: formatReminderDateTime(
+					updated.remindAt,
+					ctx.timezone,
+					updated.hasTime,
+				),
+				hasExactTime: updated.hasTime,
 				timezone: ctx.timezone,
 			},
 		};
@@ -191,6 +317,7 @@ export class ProcessReminderMessageUseCase {
 			};
 		}
 
+		ctx.cancelledIds.add(reminderId);
 		return { result: { cancelled: true, id: reminderId } };
 	}
 }

@@ -15,6 +15,7 @@ Import via `@/shared`.
 | `src/shared/constants/timezone.ts` | `DEFAULT_TIMEZONE` |
 | `src/shared/errors/domain.error.ts` | `abstract class DomainError` |
 | `src/shared/helpers/format-file.ts` | `formatBytes(bytes: number): string` |
+| `src/shared/ports/llm-text-generation.port.ts` | `interface LlmTextGenerationOptions`<br>`interface LlmTextGenerationResult`<br>`abstract class LlmTextGenerationPort` |
 | `src/shared/ports/llm-tool-chat.port.ts` | `interface LlmFunctionTool`<br>`interface LlmToolExecutionResult`<br>`type LlmToolExecutor`<br>`interface LlmToolCallRecord`<br>`interface LlmChatWithToolsOptions`<br>`interface LlmChatWithToolsResult`<br>`abstract class LlmToolChatPort` |
 | `src/shared/types/date-time.ts` | `interface ParsedDate`<br>`interface ParsedTime`<br>`interface ZonedDateParts` |
 | `src/shared/utils/async.ts` | `sleep(ms: number): Promise<void>`<br>`` withTimeout(operation: Promise<T>, timeoutMs: number, timeoutMessage = `Operation timed out after ${timeoutMs}ms`): Promise<T> `` |
@@ -43,23 +44,30 @@ Import via `relative ../shared barrel inside src/interfaces/telegram/`.
 
 Import via `@/modules/<feature>`.
 
+### `AssistantFacade` (`@/modules/assistant`)
+
+- `processMessage(user: AssistantUserContext, chatId: string, message: string, options?: ProcessChatMessageOptions): Promise<AssistantMessageReply>`
+
 ### `GeminiFacade` (`@/modules/gemini`)
 
 - `findByUserId(userId: string): Promise<GeminiConfigEntity | null>`
 - `connect(userId: string, apiKey: string, proxyUrl?: string | null): Promise<GeminiConfigEntity>`
 - `updateProxyUrl(userId: string, proxyUrl: string | null): Promise<GeminiConfigEntity | null>`
 - `setProxyEnabled(userId: string, enabled: boolean): Promise<SetGeminiProxyEnabledResult>`
-- `ask(userId: string, question: string): Promise<string | null>`
+- `generateText(userId: string, options: LlmTextGenerationOptions): Promise<LlmTextGenerationResult | null>`
 - `chatWithTools(userId: string, options: LlmChatWithToolsOptions): Promise<LlmChatWithToolsResult | null>`
 
 ### `ReminderFacade` (`@/modules/reminder`)
 
 - `create(input: CreateReminderInput): Promise<ReminderEntity>`
+- `update(input: UpdateReminderInput): Promise<ReminderEntity | null>`
 - `listPending(userId: string): Promise<ReminderEntity[]>`
 - `listFailed(userId: string, limit?: number): Promise<ReminderEntity[]>`
 - `cancel(userId: string, reminderId: string): Promise<boolean>`
 - `retryFailed(userId: string): Promise<number>`
-- `processMessage(user: ReminderUserContext, chatId: string, message: string, now?: Date): Promise<ReminderAssistantReply>`
+- `linkMessage(userId: string, chatId: string, messageId: string, reminderIds: string[]): Promise<void>`
+- `findByMessage(userId: string, chatId: string, messageId: string): Promise<ReminderEntity[]>`
+- `processMessage(user: ReminderUserContext, chatId: string, message: string, options?: ProcessReminderMessageOptions): Promise<ReminderAssistantReply>`
 
 ### `S3Facade` (`@/modules/s3`)
 
@@ -81,14 +89,19 @@ Import via `module-internal or promote to @/shared if needed in >= 2 modules`.
 
 | File | Exports |
 | :--- | :--- |
+| `src/modules/assistant/helpers/build-intent-classifier-instruction.ts` | `buildIntentClassifierInstruction(): string` |
+| `src/modules/assistant/helpers/build-question-system-instruction.ts` | `buildQuestionSystemInstruction(): string` |
+| `src/modules/assistant/helpers/format-user-message-with-reply.ts` | `formatUserMessageWithReply(message: string, replyToMessageText?: string \| null): string` |
+| `src/modules/assistant/utils/parse-chat-intent.ts` | `parseChatIntent(rawOutput: string \| null \| undefined): ChatIntent \| null` |
 | `src/modules/gemini/utils/extract-function-calls.ts` | `extractFunctionCalls(steps?: Interactions.Step[]): Interactions.FunctionCallStep[]` |
 | `src/modules/gemini/utils/is-unsupported-location-error.ts` | `isGeminiUnsupportedLocationError(error: unknown): boolean` |
 | `src/modules/gemini/utils/resolve-proxy-base-url.ts` | `resolveProxyBaseUrl(proxyUrl?: string \| null, proxyEnabled = false): string \| undefined` |
-| `src/modules/reminder/helpers/build-reminder-system-instruction.ts` | `buildReminderSystemInstruction(now: Date, timezone: string): string` |
+| `src/modules/reminder/helpers/build-reminder-system-instruction.ts` | `buildReminderSystemInstruction(now: Date, timezone: string, replyContext?: ReminderReplyContext): string` |
 | `src/modules/reminder/utils/format-recurrence.ts` | `formatRecurrenceSchedule(recurrence: ReminderRecurrence): string` |
 | `src/modules/reminder/utils/format-reminder.ts` | `formatReminderDateTime(date: Date, timeZone: string, hasTime: boolean): string`<br>`formatReminderList(reminders: ReminderEntity[], timeZone: string): string`<br>`formatFailedReminderList(reminders: ReminderEntity[], timeZone: string): string` |
 | `src/modules/reminder/utils/recurrence.ts` | `interface RecurrenceRuleInput`<br>`interface NormalizeRecurrenceOptions`<br>`interface ComputeFirstOccurrenceOptions`<br>`normalizeRecurrence(input: RecurrenceRuleInput, options: NormalizeRecurrenceOptions): ReminderRecurrence`<br>`computeFirstOccurrenceUtc(recurrence: ReminderRecurrence, options: ComputeFirstOccurrenceOptions): Date`<br>`computeNextOccurrenceUtc(recurrence: ReminderRecurrence, previousRemindAt: Date, now: Date, timeZone: string): Date` |
 | `src/modules/reminder/utils/resolve-remind-at-utc.ts` | `resolveRemindAtUtc(dateStr: string, timeStr: string \| null \| undefined, timeZone: string, defaultTime: string = DEFAULT_REMINDER_TIME): ResolvedReminderDateTime` |
+| `src/modules/reminder/utils/resolve-reminder-schedule.ts` | `interface ResolvedRecurringSchedule`<br>`validateReminderText(text: string): string`<br>`extractLocalDateAndTime(date: Date, timezone: string): { date: string; time: string }`<br>`resolveOneTimeSchedule(dateStr: string, timeStr: string \| null \| undefined, timezone: string, now: Date): ResolvedReminderDateTime`<br>`resolveRecurringSchedule(recurrenceInput: RecurrenceRuleInput, options: { startDate?: string \| null; time?: string \| null; timezone: string; now: Date }): ResolvedRecurringSchedule` |
 | `src/modules/reminder/utils/retry-policy.ts` | `interface ReminderFailureDecisionInput`<br>`type ReminderFailureDecision`<br>`computeReminderFailureDecision(input: ReminderFailureDecisionInput): ReminderFailureDecision` |
 | `src/modules/s3/helpers/format-s3-object-list.ts` | `formatS3ObjectList(result: S3ListResult): string` |
 | `src/modules/s3/utils/validate-s3-config.ts` | `normalizeS3Endpoint(rawEndpoint: string): string`<br>`requireS3Field(value: string, fieldName: string): string` |

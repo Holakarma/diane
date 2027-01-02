@@ -2,8 +2,17 @@ import * as assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { LlmChatWithToolsOptions, LlmToolChatPort, LlmToolExecutionResult } from "@/shared";
 import { REMINDER_TOOL_NAMES } from "../../../constants";
-import { CreateReminderRecord, ReminderEntity, ReminderRepository } from "../../../domain";
-import { CancelReminderUseCase, CreateReminderUseCase } from "../../commands";
+import {
+	CreateReminderRecord,
+	ReminderEntity,
+	ReminderRepository,
+	UpdateReminderRecord,
+} from "../../../domain";
+import {
+	CancelReminderUseCase,
+	CreateReminderUseCase,
+	UpdateReminderUseCase,
+} from "../../commands";
 import { ListPendingRemindersUseCase } from "../../queries";
 import { ProcessReminderMessageUseCase } from "../process-reminder-message.use-case";
 
@@ -40,6 +49,31 @@ class InMemoryReminderRepo extends ReminderRepository {
 		};
 		this.items.push(entity);
 		return entity;
+	}
+
+	async updatePending(data: UpdateReminderRecord): Promise<ReminderEntity | null> {
+		const target = this.items.find(
+			(item) =>
+				item.id === data.reminderId &&
+				item.userId === data.userId &&
+				item.status === "PENDING",
+		);
+		if (!target) return null;
+		target.text = data.text;
+		target.remindAt = data.remindAt;
+		target.nextAttemptAt = data.remindAt;
+		target.hasTime = data.hasTime;
+		target.recurrence = data.recurrence;
+		target.attempts = 0;
+		target.lockedAt = null;
+		target.error = null;
+		return { ...target };
+	}
+
+	async linkMessage(): Promise<void> {}
+
+	async findByMessage(): Promise<ReminderEntity[]> {
+		return [];
 	}
 
 	async listPending(userId: string): Promise<ReminderEntity[]> {
@@ -113,6 +147,7 @@ describe("ProcessReminderMessageUseCase", () => {
 		const useCase = new ProcessReminderMessageUseCase(
 			fakeLlm,
 			new CreateReminderUseCase(repo),
+			new UpdateReminderUseCase(repo),
 			new ListPendingRemindersUseCase(repo),
 			new CancelReminderUseCase(repo),
 		);
@@ -122,10 +157,11 @@ describe("ProcessReminderMessageUseCase", () => {
 			{ id: "u1", timezone: "Europe/Moscow" },
 			"chat-1",
 			"напоминай каждый четверг выпить железо",
-			new Date("2027-01-01T18:30:00.000Z"),
+			{ now: new Date("2027-01-01T18:30:00.000Z") },
 		);
 
 		assert.equal(reply.hasApiKey, true);
+		assert.deepEqual(reply.affectedReminderIds, ["rem-1", "rem-2"]);
 		assert.equal(repo.items.length, 2);
 
 		// First: Thursday 2027-01-07 09:00 MSK = 06:00Z
@@ -177,6 +213,78 @@ describe("ProcessReminderMessageUseCase", () => {
 					scheduledFor: "02.01.2027 в 20:00",
 				},
 			],
+		});
+	});
+
+	it("injects linked reminder reply context into system instruction and updates reminder in place via update_reminder", async () => {
+		const repo = new InMemoryReminderRepo();
+		const created = await repo.create({
+			userId: "u1",
+			chatId: "chat-1",
+			text: "Купить молоко",
+			remindAt: new Date("2027-01-02T16:00:00.000Z"),
+			hasTime: true,
+			recurrence: null,
+		});
+
+		let capturedSystemInstruction = "";
+		let updateResult: LlmToolExecutionResult | null = null;
+
+		const fakeLlm: LlmToolChatPort = {
+			chatWithTools: async (_userId: string, options: LlmChatWithToolsOptions) => {
+				capturedSystemInstruction = options.systemInstruction;
+				updateResult = await options.executeTool(REMINDER_TOOL_NAMES.UPDATE_REMINDER, {
+					reminder_id: created.id,
+					mode: "RECURRING",
+					frequency: "DAILY",
+					time: "10:00",
+				});
+				return {
+					text: "Обновил: каждый день в 10:00. Подходит такой вариант?",
+					toolCalls: [],
+				};
+			},
+		};
+
+		const useCase = new ProcessReminderMessageUseCase(
+			fakeLlm,
+			new CreateReminderUseCase(repo),
+			new UpdateReminderUseCase(repo),
+			new ListPendingRemindersUseCase(repo),
+			new CancelReminderUseCase(repo),
+		);
+
+		// Saturday 2027-01-02 12:00 MSK = 09:00Z
+		const reply = await useCase.execute(
+			{ id: "u1", timezone: "Europe/Moscow" },
+			"chat-1",
+			"нет, сделай каждый день в 10 утра",
+			{
+				now: new Date("2027-01-02T09:00:00.000Z"),
+				replyContext: {
+					replyToMessageId: "100",
+					replyToMessageText: "Поставил разовое напоминание на 19:00. Подходит?",
+					linkedReminders: [created],
+				},
+			},
+		);
+
+		assert.match(capturedSystemInstruction, new RegExp(created.id));
+		assert.match(capturedSystemInstruction, /Купить молоко/);
+		assert.equal(repo.items.length, 1);
+		assert.equal(repo.items[0]?.recurrence?.frequency, "DAILY");
+		assert.equal(repo.items[0]?.recurrence?.time, "10:00");
+		assert.deepEqual(reply.affectedReminderIds, [created.id]);
+		assert.deepEqual(updateResult, {
+			result: {
+				id: created.id,
+				text: "Купить молоко",
+				isRecurring: true,
+				schedule: "каждый день в 10:00",
+				scheduledFor: "03.01.2027 в 10:00",
+				hasExactTime: true,
+				timezone: "Europe/Moscow",
+			},
 		});
 	});
 });

@@ -9,6 +9,15 @@ export interface CreateReminderRecord {
 	recurrence?: ReminderRecurrence | null;
 }
 
+export interface UpdateReminderRecord {
+	reminderId: string;
+	userId: string;
+	text: string;
+	remindAt: Date;
+	hasTime: boolean;
+	recurrence: ReminderRecurrence | null;
+}
+
 export interface RescheduleRecurringReminderRecord {
 	reminderId: string;
 	nextRemindAt: Date;
@@ -32,6 +41,18 @@ export abstract class ReminderRepository {
 	abstract findById(reminderId: string): Promise<ReminderEntity | null>;
 	abstract findByIdWithTimezone(reminderId: string): Promise<DueReminderEntity | null>;
 	abstract create(data: CreateReminderRecord): Promise<ReminderEntity>;
+	abstract updatePending(data: UpdateReminderRecord): Promise<ReminderEntity | null>;
+	abstract linkMessage(
+		userId: string,
+		chatId: string,
+		messageId: string,
+		reminderIds: string[],
+	): Promise<void>;
+	abstract findByMessage(
+		userId: string,
+		chatId: string,
+		messageId: string,
+	): Promise<ReminderEntity[]>;
 	abstract listPending(userId: string): Promise<ReminderEntity[]>;
 	abstract listFailed(userId: string, limit: number): Promise<ReminderEntity[]>;
 	abstract cancelPending(userId: string, reminderId: string): Promise<boolean>;

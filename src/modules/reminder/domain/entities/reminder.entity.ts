@@ -37,3 +37,9 @@ export interface ResolvedReminderDateTime {
 	hasTime: boolean;
 	effectiveTime: string;
 }
+
+export interface ReminderReplyContext {
+	replyToMessageId?: string | null;
+	replyToMessageText?: string | null;
+	linkedReminders?: ReminderEntity[];
+}
